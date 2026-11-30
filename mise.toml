@@ -1,0 +1,31 @@
+[settings]
+# Record exact versions and checksums in mise.lock; CI installs with --locked.
+lockfile = true
+# Lock only where tools are installed: CI and the Linux build (linux-x64), and the
+# macOS release runners and local development (macos-arm64). Intel-mac release
+# binaries are cross-compiled on macos-arm64, so macos-x64 is never needed (and
+# hk, pkl and mr-boxington publish no build for it).
+lockfile_platforms = ["linux-x64", "macos-arm64"]
+
+[tools]
+# Release, CI and local builds all take Rust from here. Pinned to an exact
+# version: with "stable", mise.lock records only the word "stable" and pins
+# nothing. Bump with `mise lock rust@<version>`; Dependabot does not see it.
+rust = { version = "1.100.1", components = "rustfmt,clippy", mr_boxington = true }
+mr-boxington = "1.31.0"
+# hk and the linters its steps run; keep hk in step with the package version in hk.pkl.
+hk = "2.14.0"
+pkl = "0.33.1"
+jactionlint = "2.7.0"
+zizmor = "1.33.1"
+pinact = "5.0.2"
+gitleaks = "8.30.1"
+typos = "1.52.2"
+rumdl = "0.3.9"
+
+[tasks.test]
+description = "Run the test suite in the timezone CI uses"
+# Tests assert local-time output, so they need this zone. It is set on the task,
+# not in [env], so running timeturner in this directory still uses your own zone.
+env = { TZ = "America/Los_Angeles" }
+run = "cargo test --verbose"

@@ -1,0 +1,4 @@
+# Settings for rumdl (run by hk; see hk.pkl).
+[global]
+# Prose keeps its existing line breaks.
+disable = ["MD013"]
