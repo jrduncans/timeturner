@@ -1,6 +1,6 @@
-amends "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Config.pkl"
+amends "hk:/Config.pkl"
 
-import "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Builtins.pkl"
+import "hk:/Builtins.pkl"
 // Using a coding agent? See https://hk.jdx.dev/agents
 
 // Top-level steps also form the check, fix and pre-commit hooks.
@@ -43,7 +43,12 @@ local linters = new Mapping<String, Step> {
 
   // Tool configuration
   ["mise"] = Builtins.mise
-  ["pkl"] = Builtins.pkl
+  // Plain pkl can't resolve the hk: URIs above, so hand them to `hk read`.
+  ["pkl"] = (Builtins.pkl) {
+    check {
+      command = "pkl eval --external-module-reader 'hk=hk read' {{files}} >/dev/null"
+    }
+  }
   ["pkl_format"] = Builtins.pkl_format
 }
 
