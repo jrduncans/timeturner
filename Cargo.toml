@@ -9,9 +9,15 @@ repository = "https://github.com/jrduncans/timeturner"
 readme = "README.md"
 keywords = ["epoch", "RFC3339", "format", "dates", "alfred"]
 categories = ["command-line-utilities", "date-and-time", "value-formatting"]
+# Only what `cargo install` needs; keeps tooling config out of the published crate.
+include = ["/src", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE"]
 
 [badges]
 maintenance = { status = "actively-developed" }
+
+[lints.clippy]
+# Pedantic lints warn; `-D warnings` in hk and CI turns them into failures.
+pedantic = { level = "warn", priority = -1 }
 
 [dependencies]
 chrono = "0.4.45"

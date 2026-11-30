@@ -1,45 +1,60 @@
 name: CI
+
 on:
   pull_request:
   push:
-    paths-ignore:
-    - '.github/workflows/release.yaml'
-    - 'README.md'
     branches:
-    - main
-env:
-  CARGO_TERM_COLOR: always
+      - main
+  workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  test:
-    name: Test
-    runs-on: ubuntu-latest
-    env:
-      TZ: America/Los_Angeles
-    steps:
-    - name: Checkout Repository
-      uses: actions/checkout@v7
-
-    - name: Install Rust
-      uses: dtolnay/rust-toolchain@stable
-
-    - name: Test
-      run: cargo test --verbose
   check:
     name: Check
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-    - name: Checkout Repository
-      uses: actions/checkout@v7
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-    - name: Install Rust
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        components: rustfmt, clippy
+      # Installs every tool in mise.toml, including Rust, with --locked since
+      # the repository has a mise.lock.
+      - name: Set up mise tools
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
-    - name: Check Format
-      run: cargo fmt --all -- --check
+      - name: Verify mise.lock covers every tool and platform
+        run: mise lock --check
 
-    - name: Check Clippy
-      run: cargo clippy --all-targets --all-features -- -D warnings -D clippy::pedantic
+      - name: Validate hk configuration
+        run: hk validate
+
+      - name: Check formatting and lint
+        run: hk check --all --no-fail-fast
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up mise tools
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+
+      # The task sets TZ=America/Los_Angeles, which the tests depend on.
+      - name: Test
+        run: mise run test

@@ -1,0 +1,68 @@
+amends "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Config.pkl"
+
+import "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Builtins.pkl"
+// Using a coding agent? See https://hk.jdx.dev/agents
+
+// Top-level steps also form the check, fix and pre-commit hooks.
+local linters = new Mapping<String, Step> {
+  // File hygiene
+  ["trailing_whitespace"] = Builtins.trailing_whitespace
+  ["newlines"] = Builtins.newlines
+  ["mixed_line_ending"] = Builtins.mixed_line_ending
+  ["byte_order_marker"] = Builtins.byte_order_marker
+  ["check_merge_conflict"] = Builtins.check_merge_conflict
+  ["check_case_conflict"] = Builtins.check_case_conflict
+  ["check_symlinks"] = Builtins.check_symlinks
+  ["check_added_large_files"] = Builtins.check_added_large_files
+
+  // Secrets and spelling
+  ["gitleaks"] = Builtins.gitleaks
+  ["typos"] = Builtins.typos
+
+  // Rust. Clippy's lint levels live in Cargo.toml's [lints] table, so plain
+  // `cargo clippy`, editors, this hook and CI all apply the same rules.
+  ["cargo_fmt"] = Builtins.cargo_fmt
+  ["cargo_clippy"] = (Builtins.cargo_clippy) {
+    glob = List("**/*.rs", "Cargo.toml", "Cargo.lock")
+    check {
+      command = "cargo clippy --all-targets --all-features --quiet -- -D warnings"
+    }
+    fix {
+      command =
+        "cargo clippy --all-targets --all-features --fix --allow-dirty --allow-staged --quiet -- -D warnings"
+    }
+  }
+
+  // Markdown
+  ["rumdl"] = Builtins.rumdl
+
+  // GitHub Actions workflows and Dependabot configuration
+  ["jactionlint"] = Builtins.jactionlint
+  ["zizmor"] = Builtins.zizmor
+  ["pinact"] = Builtins.pinact
+
+  // Tool configuration
+  ["mise"] = Builtins.mise
+  ["pkl"] = Builtins.pkl
+  ["pkl_format"] = Builtins.pkl_format
+}
+
+steps = linters
+
+hooks {
+  // Keeps the top-level steps; this one only makes sense for a commit, so
+  // `hk check` and CI (which runs on main) skip it.
+  ["pre-commit"] {
+    steps {
+      ["no_commit_to_branch"] = Builtins.no_commit_to_branch
+    }
+  }
+  ["pre-push"] {
+    steps {
+      // The full test suite, with the TZ the tests need (see mise.toml).
+      ["test"] = new Step {
+        check = new CommandSpec { command = "mise run test"; effect = "write" }
+      }
+    }
+  }
+}

@@ -4,22 +4,32 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
+Tools (Rust, hk and the linters) are managed by mise: see `mise.toml`, with exact
+versions and checksums in `mise.lock`. Run `mise install` once, and `hk install`
+to set up the git hooks.
+
 ```bash
 # Build
 cargo build --release
 
-# Test
-cargo test --verbose
-
-# Format (run before committing — CI enforces this)
-cargo fmt --all
-
-# Lint (warnings and pedantic clippy treated as errors)
-cargo clippy --all-targets --all-features -- -D warnings -D clippy::pedantic
+# Test (sets TZ=America/Los_Angeles, which the tests depend on)
+mise run test
 
 # Run a single test
-cargo test <test_name>
+TZ=America/Los_Angeles cargo test <test_name>
+
+# Every format and lint check CI runs
+hk check --all
+
+# Apply automatic fixes (cargo fmt, clippy --fix, markdown, workflows)
+hk fix --all
 ```
+
+Clippy's lint levels live in `Cargo.toml`'s `[lints.clippy]` table (pedantic
+warns); hk and CI add `-D warnings`, so any warning fails the check.
+
+Bump Rust with `mise lock rust@<version>` (also updates `mise.toml`). Dependabot
+does not update `mise.toml`, so tool versions are bumped by hand.
 
 ## Architecture
 
@@ -27,7 +37,7 @@ Timeturner is a CLI tool that parses date-time strings from multiple input forma
 
 **Data flow:**
 
-```
+```text
 CLI args (clap) → lib.rs::run()
   → parsing.rs::parse_input()   → DateTime<Utc>
   → converting.rs::convert()    → Vec<ConversionResult>
@@ -44,4 +54,4 @@ CLI args (clap) → lib.rs::run()
 
 The `--duration-unit` flag (`-d`) changes how the human-readable duration is expressed (seconds, minutes, hours, days, weeks, or fortnights). Without it, `converting.rs` uses `humantime` to auto-format.
 
-**CI runs tests with `TZ=America/Los_Angeles`** — timezone-sensitive tests depend on this.
+**Tests need `TZ=America/Los_Angeles`** — timezone-sensitive tests depend on this. `mise run test` sets it; it is deliberately not in mise.toml's `[env]`, which would change `timeturner`'s own output in this directory.

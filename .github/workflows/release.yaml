@@ -1,165 +1,260 @@
 name: Release
+
+# A pushed tag builds and publishes. Pull requests that touch the release
+# inputs, and manual runs, build and package everything the same way but
+# publish nothing, so a broken release shows up before a tag is pushed.
 on:
   push:
     tags:
-    - 'v[0-9]+.*'
-env:
-  CARGO_TERM_COLOR: always
+      - "v[0-9]+.*"
+  pull_request:
+    paths:
+      - ".github/workflows/release.yaml"
+      - "mise.toml"
+      - "mise.lock"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "alfred/**"
+  workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
   build:
-    name: Build Releases
+    name: Build ${{ matrix.job.target }}
     strategy:
       matrix:
         job:
-        - {os: ubuntu-latest, target: x86_64-unknown-linux-musl}
-        - {os: macos-latest, target: x86_64-apple-darwin}
-        - {os: macos-latest, target: aarch64-apple-darwin}
-
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { os: macos-latest, target: x86_64-apple-darwin }
+          - { os: macos-latest, target: aarch64-apple-darwin }
     runs-on: ${{ matrix.job.os }}
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ matrix.job.target }}
     steps:
-    - name: Checkout Repository
-      uses: actions/checkout@v7
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-    - name: Install Rust
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        targets: ${{ matrix.job.target }}
+      # The same Rust that CI and local builds use, from mise.toml and mise.lock.
+      - name: Set up mise tools
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          # Release builds never restore a cache, so a poisoned entry can't reach a binary.
+          cache: false
 
-    - name: Install musl tools
-      if: matrix.job.target == 'x86_64-unknown-linux-musl'
-      run: sudo apt-get install -y musl-tools
+      # mise installs Rust through rustup, so this adds the target to that toolchain.
+      - name: Add Rust target
+        run: rustup target add "$TARGET"
 
-    - name: Build Release
-      run: cargo build --verbose --release --target ${{ matrix.job.target }}
+      - name: Install musl tools
+        if: matrix.job.target == 'x86_64-unknown-linux-musl'
+        run: sudo apt-get install -y musl-tools
 
-    - name: Strip release binary (linux and macos)
-      if: matrix.job.os == 'ubuntu-latest' || matrix.job.os == 'macos-latest'
-      run: strip "target/${{ matrix.job.target }}/release/timeturner"
+      - name: Build release binary
+        run: cargo build --verbose --locked --release --target "$TARGET"
 
-    - name: Upload Artifact
-      uses: actions/upload-artifact@v7
-      with:
-        name: timeturner-${{ matrix.job.target }}
-        path: target/${{ matrix.job.target }}/release/timeturner
-        retention-days: 1
+      - name: Strip release binary
+        run: strip "target/$TARGET/release/timeturner"
 
-  release:
-    name: Create Release
+      - name: Upload binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: timeturner-${{ matrix.job.target }}
+          path: target/${{ matrix.job.target }}/release/timeturner
+          retention-days: 1
+
+  package:
+    name: Package release assets
     needs: build
     runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up mise tools
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          cache: false
+
+      # Asset names come from the Cargo.toml version, so every run, tagged or
+      # not, produces the files a release would. The publish job checks that
+      # the tag matches it.
+      - name: Read crate version
+        shell: bash
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 --locked |
+            jq -r '.packages[] | select(.name == "timeturner") | .version')
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Download binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: timeturner-*
+
+      - name: Create universal binary
+        run: |
+          mkdir -p timeturner-universal-apple-darwin
+          lipo -create -output timeturner-universal-apple-darwin/timeturner \
+            timeturner-x86_64-apple-darwin/timeturner \
+            timeturner-aarch64-apple-darwin/timeturner
+
+      - name: Create Alfred workflow
+        run: |
+          mkdir -p alfred-workflow
+          cp alfred/info.plist alfred/icon.png alfred-workflow/
+          cp timeturner-universal-apple-darwin/timeturner alfred-workflow/
+          /usr/libexec/PlistBuddy -c "Set :version ${VERSION}" alfred-workflow/info.plist
+          chmod +x alfred-workflow/timeturner
+          mkdir -p dist
+          (cd alfred-workflow && zip ../dist/timeturner.alfredworkflow icon.png info.plist timeturner)
+
+      # Release asset names must not change: the Homebrew formula and
+      # `mise use github:jrduncans/timeturner` both depend on them.
+      - name: Create zip files
+        shell: bash
+        run: |
+          for target in universal-apple-darwin aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-musl; do
+            name="timeturner-v${VERSION}-${target}"
+            mkdir -p "$name"
+            cp LICENSE README.md "timeturner-${target}/timeturner" "$name"
+            chmod +x "$name/timeturner"
+            zip -r "dist/${name}.zip" "$name"
+          done
+
+      - name: Verify the crate packages and builds for crates.io
+        run: cargo publish --dry-run --locked
+
+      - name: Upload release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: dist/
+          retention-days: 1
+
+  publish:
+    name: Publish release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
+    env:
+      TAG: ${{ github.ref_name }}
     steps:
-    - name: Checkout Repository
-      uses: actions/checkout@v7
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-    - name: Install Rust
-      uses: dtolnay/rust-toolchain@stable
+      - name: Set up mise tools
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          cache: false
 
-    - name: Publish to crates.io
-      run: cargo publish
-      env:
-        CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+      - name: Verify tag matches crate version
+        shell: bash
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 --locked |
+            jq -r '.packages[] | select(.name == "timeturner") | .version')
+          if [ "$TAG" != "v${version}" ]; then
+            echo "Tag $TAG does not match Cargo.toml version $version" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
 
-    - uses: actions/download-artifact@v8
-      with:
-        name: timeturner-x86_64-unknown-linux-musl
-        path: timeturner-x86_64-unknown-linux-musl
+      - name: Download release assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: dist
 
-    - uses: actions/download-artifact@v8
-      with:
-        name: timeturner-x86_64-apple-darwin
-        path: timeturner-x86_64-apple-darwin
+      - name: Publish to crates.io
+        # jactionlint ignore=use-trusted-publishing
+        run: cargo publish --locked # zizmor: ignore[use-trusted-publishing]
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
-    - uses: actions/download-artifact@v8
-      with:
-        name: timeturner-aarch64-apple-darwin
-        path: timeturner-aarch64-apple-darwin
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" --verify-tag --generate-notes --title "$TAG" \
+            "dist/timeturner-${TAG}-universal-apple-darwin.zip" \
+            "dist/timeturner-${TAG}-aarch64-apple-darwin.zip" \
+            "dist/timeturner-${TAG}-x86_64-apple-darwin.zip" \
+            dist/timeturner.alfredworkflow \
+            "dist/timeturner-${TAG}-x86_64-unknown-linux-musl.zip"
 
-    - name: Create Universal Binary
-      run: |
-        mkdir -p timeturner-universal-apple-darwin
-        lipo -create -output timeturner-universal-apple-darwin/timeturner timeturner-x86_64-apple-darwin/timeturner timeturner-aarch64-apple-darwin/timeturner
+      # The tap is public, so the checkout needs no credential. The deploy key
+      # is only handed to the push below, and never written to the git config.
+      - name: Check out Homebrew tap
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jrduncans/homebrew-timeturner
+          ref: main
+          path: tap
+          persist-credentials: false
 
-    - name: Create Alfred Workflow
-      run: |
-        cp alfred/info.plist alfred/icon.png timeturner-universal-apple-darwin/
-        VERSION_NUM="${{ github.ref_name }}"
-        VERSION_NUM="${VERSION_NUM#v}"
-        /usr/libexec/PlistBuddy -c "Set :version ${VERSION_NUM}" timeturner-universal-apple-darwin/info.plist
-        cd timeturner-universal-apple-darwin
-        chmod +x timeturner
-        zip ../timeturner.alfredworkflow icon.png info.plist timeturner
+      - name: Update Homebrew tap
+        shell: bash
+        env:
+          TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+        run: |
+          sha_arm64=$(shasum -a 256 "dist/timeturner-${TAG}-aarch64-apple-darwin.zip" | cut -d' ' -f1)
+          sha_x86_64=$(shasum -a 256 "dist/timeturner-${TAG}-x86_64-apple-darwin.zip" | cut -d' ' -f1)
+          sha_linux=$(shasum -a 256 "dist/timeturner-${TAG}-x86_64-unknown-linux-musl.zip" | cut -d' ' -f1)
 
-    - name: Create Zip Files
-      shell: bash
-      run: |
-        for target in universal-apple-darwin aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-musl
-        do
-          mkdir -p timeturner-${{ github.ref_name }}-${target}
-          cp LICENSE README.md timeturner-${target}/timeturner timeturner-${{ github.ref_name }}-${target}
-          chmod +x timeturner-${{ github.ref_name }}-${target}/timeturner
-          zip -r timeturner-${{ github.ref_name }}-${target}.zip timeturner-${{ github.ref_name }}-${target}
-        done
+          cat > tap/HomebrewFormula/timeturner.rb << EOF
+          class Timeturner < Formula
+            version '${VERSION}'
+            desc "Command line utility for manipulating date-time strings"
+            homepage "https://github.com/jrduncans/timeturner"
 
-    - name: Release
-      uses: softprops/action-gh-release@v3
-      with:
-        generate_release_notes: true
-        files: |
-          timeturner-${{ github.ref_name }}-universal-apple-darwin.zip
-          timeturner-${{ github.ref_name }}-aarch64-apple-darwin.zip
-          timeturner-${{ github.ref_name }}-x86_64-apple-darwin.zip
-          timeturner.alfredworkflow
-          timeturner-${{ github.ref_name }}-x86_64-unknown-linux-musl.zip
-
-    - name: Checkout Homebrew Tap
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        repository: jrduncans/homebrew-timeturner
-        ref: main
-        path: tap
-        ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
-
-    - name: Update Homebrew Tap
-      run: |
-        VERSION_NUM="${{ github.ref_name }}"
-        VERSION_NUM="${VERSION_NUM#v}"
-        SHA_ARM64=$(shasum -a 256 "timeturner-${{ github.ref_name }}-aarch64-apple-darwin.zip" | cut -d' ' -f1)
-        SHA_X86_64=$(shasum -a 256 "timeturner-${{ github.ref_name }}-x86_64-apple-darwin.zip" | cut -d' ' -f1)
-        SHA_LINUX=$(shasum -a 256 "timeturner-${{ github.ref_name }}-x86_64-unknown-linux-musl.zip" | cut -d' ' -f1)
-
-        cd tap
-
-        cat > HomebrewFormula/timeturner.rb << EOF
-        class Timeturner < Formula
-          version '${VERSION_NUM}'
-          desc "Command line utility for manipulating date-time strings"
-          homepage "https://github.com/jrduncans/timeturner"
-
-          if OS.mac?
-            if Hardware::CPU.arm?
-              url "https://github.com/jrduncans/timeturner/releases/download/v${VERSION_NUM}/timeturner-v${VERSION_NUM}-aarch64-apple-darwin.zip"
-              sha256 "${SHA_ARM64}"
-            else
-              url "https://github.com/jrduncans/timeturner/releases/download/v${VERSION_NUM}/timeturner-v${VERSION_NUM}-x86_64-apple-darwin.zip"
-              sha256 "${SHA_X86_64}"
+            if OS.mac?
+              if Hardware::CPU.arm?
+                url "https://github.com/jrduncans/timeturner/releases/download/v${VERSION}/timeturner-v${VERSION}-aarch64-apple-darwin.zip"
+                sha256 "${sha_arm64}"
+              else
+                url "https://github.com/jrduncans/timeturner/releases/download/v${VERSION}/timeturner-v${VERSION}-x86_64-apple-darwin.zip"
+                sha256 "${sha_x86_64}"
+              end
+            elsif OS.linux?
+              url "https://github.com/jrduncans/timeturner/releases/download/v${VERSION}/timeturner-v${VERSION}-x86_64-unknown-linux-musl.zip"
+              sha256 "${sha_linux}"
             end
-          elsif OS.linux?
-            url "https://github.com/jrduncans/timeturner/releases/download/v${VERSION_NUM}/timeturner-v${VERSION_NUM}-x86_64-unknown-linux-musl.zip"
-            sha256 "${SHA_LINUX}"
-          end
 
-          def install
-            bin.install "timeturner"
+            def install
+              bin.install "timeturner"
+            end
           end
-        end
-        EOF
+          EOF
 
-        git config user.name "github-actions[bot]"
-        git config user.email "github-actions[bot]@users.noreply.github.com"
-        git add HomebrewFormula/timeturner.rb
-        git commit -m "Update to ${VERSION_NUM}"
-        git push origin HEAD:main
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$TAP_DEPLOY_KEY" > "$ssh_dir/key"
+          chmod 600 "$ssh_dir/key"
+          # GitHub's published host key, so the push never trusts a key on first use.
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$ssh_dir/known_hosts"
+
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add HomebrewFormula/timeturner.rb
+          git commit -m "Update to ${VERSION}"
+          GIT_SSH_COMMAND="ssh -i $ssh_dir/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$ssh_dir/known_hosts" \
+            git push git@github.com:jrduncans/homebrew-timeturner.git HEAD:main

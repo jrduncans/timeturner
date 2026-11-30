@@ -116,4 +116,4 @@ Default: `utc,zoned,millis,duration`
 
 ## Alfred Usage
 
-![Alfred Timeturner Screenhot](AlfredTimeturnerScreenshot.png "Alfred Timeturner Screenshot")
+![Alfred Timeturner Screenshot](AlfredTimeturnerScreenshot.png "Alfred Timeturner Screenshot")
