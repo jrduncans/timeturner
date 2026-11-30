@@ -49,7 +49,7 @@ jobs:
         run: hk validate
 
       - name: Check formatting and lint
-        run: hk check --all --no-fail-fast
+        run: hk check --all --no-fail-fast --github-annotations
 
   test:
     name: Test

@@ -13,8 +13,8 @@ lockfile_platforms = ["linux-x64", "macos-arm64"]
 # nothing. Bump with `mise lock rust@<version>`; Dependabot does not see it.
 rust = { version = "1.100.1", components = "rustfmt,clippy", mr_boxington = true }
 mr-boxington = "1.31.0"
-# hk and the linters its steps run; keep hk in step with the package version in hk.pkl.
-hk = "2.14.0"
+# hk and the linters its steps run.
+hk = "2.15.0"
 pkl = "0.33.1"
 jactionlint = "2.7.0"
 zizmor = "1.33.1"
