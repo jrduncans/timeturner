@@ -33,6 +33,15 @@ jobs:
       - name: Set up mise tools
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
+      # Restores the Cargo target tree that the last push to main compiled. Only
+      # pushes to main save; pull requests restore without saving. It comes after
+      # mise so the cache key names the pinned rustc and the mise-installed mbx
+      # is reused. Release builds deliberately do not use it.
+      - name: Restore Rust build cache
+        uses: jdx/mr-boxington-action@b3ef673bd77c5426927fe8836c6185cdae04c2dd # v1.7.4
+        with:
+          cache-key-suffix: check
+
       - name: Verify mise.lock covers every tool and platform
         run: mise lock --check
 
@@ -54,6 +63,12 @@ jobs:
 
       - name: Set up mise tools
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+
+      # See the Check job.
+      - name: Restore Rust build cache
+        uses: jdx/mr-boxington-action@b3ef673bd77c5426927fe8836c6185cdae04c2dd # v1.7.4
+        with:
+          cache-key-suffix: test
 
       # The task sets TZ=America/Los_Angeles, which the tests depend on.
       - name: Test
