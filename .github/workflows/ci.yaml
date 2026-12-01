@@ -52,6 +52,12 @@ jobs:
 
       - name: Check formatting and lint
         run: hk check --all --no-fail-fast --github-annotations
+        env:
+          # Turns on jactionlint's online checks (version comments that don't match
+          # their commit, impostor commits, actions with known vulnerabilities),
+          # which query the GitHub API with this token.
+          JACTIONLINT_ONLINE: "1"
+          GITHUB_TOKEN: ${{ github.token }}
 
   test:
     name: Test
