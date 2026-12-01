@@ -38,7 +38,6 @@ local linters = new Mapping<String, Step> {
 
   // GitHub Actions workflows
   ["jactionlint"] = Builtins.jactionlint
-  ["zizmor"] = Builtins.zizmor
   ["pinact"] = Builtins.pinact
 
   // Tool configuration

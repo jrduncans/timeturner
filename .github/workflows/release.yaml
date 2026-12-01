@@ -188,7 +188,7 @@ jobs:
 
       - name: Publish to crates.io
         # jactionlint ignore=use-trusted-publishing
-        run: cargo publish --locked # zizmor: ignore[use-trusted-publishing]
+        run: cargo publish --locked
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
