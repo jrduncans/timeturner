@@ -1,0 +1,5 @@
+# Cargo only resolves crate versions published at least 3 days ago, matching
+# Renovate's minimumReleaseAge, so a freshly hijacked release can't arrive
+# through `cargo update`, `cargo add` or a lock file refresh. Needs Rust 1.100+.
+[registry]
+global-min-publish-age = "3 days"
