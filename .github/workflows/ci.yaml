@@ -32,6 +32,8 @@ jobs:
       # the repository has a mise.lock.
       - name: Set up mise tools
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          version: 2026.12.0
 
       # Restores the Cargo target tree that the last push to main compiled. Only
       # pushes to main save; pull requests restore without saving. It comes after
@@ -63,6 +65,8 @@ jobs:
 
       - name: Set up mise tools
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          version: 2026.12.0
 
       # See the Check job.
       - name: Restore Rust build cache
