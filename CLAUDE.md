@@ -28,8 +28,8 @@ hk fix --all
 Clippy's lint levels live in `Cargo.toml`'s `[lints.clippy]` table (pedantic
 warns); hk and CI add `-D warnings`, so any warning fails the check.
 
-Bump Rust with `mise lock rust@<version>` (also updates `mise.toml`). Dependabot
-does not update `mise.toml`, so tool versions are bumped by hand.
+Renovate updates the tools in `mise.toml`, including Rust, along with `mise.lock`.
+To bump Rust by hand, use `mise lock rust@<version>` (also updates `mise.toml`).
 
 ## Architecture
 

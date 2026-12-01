@@ -10,7 +10,7 @@ lockfile_platforms = ["linux-x64", "macos-arm64"]
 [tools]
 # Release, CI and local builds all take Rust from here. Pinned to an exact
 # version: with "stable", mise.lock records only the word "stable" and pins
-# nothing. Bump with `mise lock rust@<version>`; Dependabot does not see it.
+# nothing. Renovate bumps it and mise.lock; by hand, use `mise lock rust@<version>`.
 rust = { version = "1.100.1", components = "rustfmt,clippy", mr_boxington = true }
 mr-boxington = "1.31.0"
 # hk and the linters its steps run.
