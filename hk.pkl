@@ -36,7 +36,7 @@ local linters = new Mapping<String, Step> {
   // Markdown
   ["rumdl"] = Builtins.rumdl
 
-  // GitHub Actions workflows and Dependabot configuration
+  // GitHub Actions workflows
   ["jactionlint"] = Builtins.jactionlint
   ["zizmor"] = Builtins.zizmor
   ["pinact"] = Builtins.pinact
