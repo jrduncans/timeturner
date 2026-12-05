@@ -40,7 +40,7 @@ jobs:
       # mise so the cache key names the pinned rustc and the mise-installed mbx
       # is reused. Release builds deliberately do not use it.
       - name: Restore Rust build cache
-        uses: jdx/mr-boxington-action@b3ef673bd77c5426927fe8836c6185cdae04c2dd # v1.7.4
+        uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1.8.1
         with:
           cache-key-suffix: check
 
@@ -76,7 +76,7 @@ jobs:
 
       # See the Check job.
       - name: Restore Rust build cache
-        uses: jdx/mr-boxington-action@b3ef673bd77c5426927fe8836c6185cdae04c2dd # v1.7.4
+        uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1.8.1
         with:
           cache-key-suffix: test
 

@@ -12,7 +12,7 @@ lockfile_platforms = ["linux-x64", "macos-arm64"]
 # version: with "stable", mise.lock records only the word "stable" and pins
 # nothing. Renovate bumps it and mise.lock; by hand, use `mise lock rust@<version>`.
 rust = { version = "1.100.1", components = "rustfmt,clippy", mr_boxington = true }
-mr-boxington = "1.31.0"
+mr-boxington = "2.0.0"
 # hk and the linters its steps run.
 hk = "2.15.0"
 pkl = "0.33.1"
