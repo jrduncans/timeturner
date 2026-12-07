@@ -31,9 +31,9 @@ jobs:
       # Installs every tool in mise.toml, including Rust, with --locked since
       # the repository has a mise.lock.
       - name: Set up mise tools
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          version: 2026.12.0
+          version: 2026.12.3
 
       # Restores the Cargo target tree that the last push to main compiled. Only
       # pushes to main save; pull requests restore without saving. It comes after
@@ -70,9 +70,9 @@ jobs:
           persist-credentials: false
 
       - name: Set up mise tools
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          version: 2026.12.0
+          version: 2026.12.3
 
       # See the Check job.
       - name: Restore Rust build cache
