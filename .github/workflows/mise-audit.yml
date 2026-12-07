@@ -1,0 +1,56 @@
+name: mise audit
+
+on:
+  pull_request:
+    paths:
+      - mise.toml
+      - mise.lock
+      - .github/workflows/mise-audit.yml
+  push:
+    branches:
+      - main
+  # New advisories appear without any change here, so check daily.
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+# Superseded pull request pushes cancel the older run; pushes and scheduled runs never cancel.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions: {}
+
+# Checks the tools mise.toml pins (gitleaks, go, node, ...) against OSV.dev
+# advisories. Dependabot alerts don't read mise.toml, so nothing else covers
+# them. Findings go to code scanning as alerts on the mise.toml line, where an
+# advisory with no fixed release can be dismissed. It is not a required check:
+# mise audit has no ignore list, so an unfixable advisory would block merging.
+jobs:
+  audit:
+    name: mise audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.12.3
+          # mise audit reads versions from mise.toml; it doesn't need the tools.
+          install: false
+      # mise audit exits 1 when it finds advisories, which code scanning then
+      # reports. Fail only when it wrote no SARIF report (an error, or a version
+      # that didn't resolve), so a partial report never closes alerts.
+      - name: Audit mise tools
+        run: |
+          mise audit --no-global --format sarif > mise-audit.sarif || true
+          jq -e '.runs | length > 0' mise-audit.sarif > /dev/null
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: mise-audit.sarif
+          category: mise-audit
