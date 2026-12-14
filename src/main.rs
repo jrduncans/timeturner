@@ -58,8 +58,8 @@ fn main() {
         &output_mode(&opt),
         opt.duration_unit,
         opt.epoch_unit,
-        opt.input_timezone,
-        opt.output_timezone,
+        opt.input_timezone.as_ref(),
+        opt.output_timezone.as_ref(),
         opt.outputs.as_deref(),
     ) {
         eprintln!("{err}");

@@ -1,5 +1,8 @@
 use crate::{EpochUnit, TimeZoneSpec};
-use chrono::prelude::*;
+use jiff::Timestamp;
+use jiff::civil::{Date, DateTime, Time};
+use jiff::fmt::strtime;
+use jiff::tz::{Offset, TimeZone};
 use speedate::DateTime as SpeedDateTime;
 
 // Formats speedate doesn't handle; all are interpreted as UTC when no input timezone is given
@@ -17,24 +20,28 @@ const CUSTOM_ZONED_FORMATS: [&str; 2] = [
     "%a %b %d %Y %T GMT%z", // Sun Oct 27 2019 22:03:19 GMT-0700 (JS Date.toString(), suffix stripped)
 ];
 
+/// Resolves a civil date-time in the input timezone, or as UTC when none is given.
+fn resolve_unzoned(civil: DateTime, input_timezone: Option<&TimeZoneSpec>) -> Option<Timestamp> {
+    match input_timezone {
+        Some(tz) => tz.civil_to_timestamp(civil),
+        None => crate::civil_to_timestamp(&TimeZone::UTC, civil),
+    }
+}
+
 fn parse_custom_unzoned_format(
     input: &str,
-    input_timezone: Option<TimeZoneSpec>,
-) -> Option<DateTime<Utc>> {
-    CUSTOM_UNZONED_FORMATS.iter().find_map(|s| {
-        NaiveDateTime::parse_from_str(input, s).ok().and_then(|d| {
-            Some(match input_timezone {
-                Some(tz) => tz.naive_to_utc(d)?,
-                None => d.and_utc(),
-            })
-        })
+    input_timezone: Option<&TimeZoneSpec>,
+) -> Option<Timestamp> {
+    CUSTOM_UNZONED_FORMATS.iter().find_map(|format| {
+        let civil = strtime::parse(format, input).ok()?.to_datetime().ok()?;
+        resolve_unzoned(civil, input_timezone)
     })
 }
 
-fn parse_custom_zoned_format(input: &str) -> Option<DateTime<Utc>> {
+fn parse_custom_zoned_format(input: &str) -> Option<Timestamp> {
     CUSTOM_ZONED_FORMATS
         .iter()
-        .find_map(|s| DateTime::parse_from_str(input, s).ok().map(|d| d.to_utc()))
+        .find_map(|format| strtime::parse(format, input).ok()?.to_timestamp().ok())
 }
 
 // Strips " (Timezone Name)" suffix produced by JS Date.toString()
@@ -46,33 +53,31 @@ fn strip_js_tz_name(input: &str) -> Option<String> {
     }
 }
 
-fn speedate_to_chrono(
-    dt: SpeedDateTime,
-    input_timezone: Option<TimeZoneSpec>,
-) -> Option<DateTime<Utc>> {
-    let naive = NaiveDateTime::new(
-        NaiveDate::from_ymd_opt(
-            dt.date.year.into(),
-            dt.date.month.into(),
-            dt.date.day.into(),
-        )?,
-        NaiveTime::from_hms_micro_opt(
-            dt.time.hour.into(),
-            dt.time.minute.into(),
-            dt.time.second.into(),
-            dt.time.microsecond,
-        )?,
-    );
-    Some(match dt.time.tz_offset {
-        Some(offset_secs) => FixedOffset::east_opt(offset_secs)?
-            .from_local_datetime(&naive)
-            .single()?
-            .to_utc(),
-        None => match input_timezone {
-            Some(tz) => tz.naive_to_utc(naive)?,
-            None => naive.and_utc(),
-        },
-    })
+fn speedate_to_timestamp(
+    dt: &SpeedDateTime,
+    input_timezone: Option<&TimeZoneSpec>,
+) -> Option<Timestamp> {
+    let date = Date::new(
+        i16::try_from(dt.date.year).ok()?,
+        i8::try_from(dt.date.month).ok()?,
+        i8::try_from(dt.date.day).ok()?,
+    )
+    .ok()?;
+    let time = Time::new(
+        i8::try_from(dt.time.hour).ok()?,
+        i8::try_from(dt.time.minute).ok()?,
+        i8::try_from(dt.time.second).ok()?,
+        i32::try_from(dt.time.microsecond).ok()? * 1000,
+    )
+    .ok()?;
+    let civil = date.to_datetime(time);
+    match dt.time.tz_offset {
+        Some(offset_secs) => crate::civil_to_timestamp(
+            &TimeZone::fixed(Offset::from_seconds(offset_secs).ok()?),
+            civil,
+        ),
+        None => resolve_unzoned(civil, input_timezone),
+    }
 }
 
 fn replace_comma_decimal(input: &str) -> Option<String> {
@@ -99,10 +104,11 @@ fn replace_comma_decimal(input: &str) -> Option<String> {
 }
 
 // Parses a signed integer string as an epoch value in the given unit.
-// Returns None if the input is not a valid integer.
-fn parse_epoch_with_unit(input: &str, unit: EpochUnit) -> Option<DateTime<Utc>> {
-    let value: i64 = input.parse().ok()?;
-    epoch_value_to_datetime(value, unit)
+fn parse_epoch_with_unit(input: &str, unit: EpochUnit) -> Result<Timestamp, &'static str> {
+    let value: i64 = input
+        .parse()
+        .map_err(|_| "--epoch-unit requires a numeric epoch input")?;
+    epoch_value_to_timestamp(value, unit).ok_or("Epoch value is outside the years -9999 to 9999")
 }
 
 // Parses pure-(signed-)integer epoch strings, inferring the unit from the value's magnitude:
@@ -111,7 +117,7 @@ fn parse_epoch_with_unit(input: &str, unit: EpochUnit) -> Option<DateTime<Utc>> 
 //   abs(value) < 1e17  → micros     (covers 1973 → ~year 5138)
 //   abs(value) >= 1e17 → nanos      (covers 1973 → 2262, capped by i64::MAX)
 // Supports a leading minus sign for pre-1970 values.
-fn parse_epoch_auto(input: &str) -> Option<DateTime<Utc>> {
+fn parse_epoch_auto(input: &str) -> Option<Timestamp> {
     let value: i64 = input.parse().ok()?;
     let unit = match value.unsigned_abs() {
         v if v < 100_000_000_000 => EpochUnit::Seconds,
@@ -119,46 +125,36 @@ fn parse_epoch_auto(input: &str) -> Option<DateTime<Utc>> {
         v if v < 100_000_000_000_000_000 => EpochUnit::Micros,
         _ => EpochUnit::Nanos,
     };
-    epoch_value_to_datetime(value, unit)
+    epoch_value_to_timestamp(value, unit)
 }
 
-fn epoch_value_to_datetime(value: i64, unit: EpochUnit) -> Option<DateTime<Utc>> {
+fn epoch_value_to_timestamp(value: i64, unit: EpochUnit) -> Option<Timestamp> {
     match unit {
-        EpochUnit::Seconds => Utc.timestamp_opt(value, 0).single(),
-        EpochUnit::Millis => Utc.timestamp_millis_opt(value).single(),
-        EpochUnit::Micros => Utc.timestamp_micros(value).single(),
-        EpochUnit::Nanos => Some(DateTime::from_timestamp_nanos(value)),
+        EpochUnit::Seconds => Timestamp::from_second(value),
+        EpochUnit::Millis => Timestamp::from_millisecond(value),
+        EpochUnit::Micros => Timestamp::from_microsecond(value),
+        EpochUnit::Nanos => Timestamp::from_nanosecond(i128::from(value)),
     }
+    .ok()
 }
 
-fn parse_with_dateparser(
-    input: &str,
-    input_timezone: Option<TimeZoneSpec>,
-) -> Option<DateTime<Utc>> {
-    match input_timezone {
-        Some(TimeZoneSpec::Named(tz)) => dateparser::parse_with_timezone(input, &tz).ok(),
-        Some(TimeZoneSpec::Fixed(off)) => dateparser::parse_with_timezone(input, &off).ok(),
-        None => dateparser::parse_with_timezone(input, &Utc).ok(),
-    }
-}
-
-fn parse_with_speedate(input: &str, input_timezone: Option<TimeZoneSpec>) -> Option<DateTime<Utc>> {
+fn parse_with_speedate(input: &str, input_timezone: Option<&TimeZoneSpec>) -> Option<Timestamp> {
     SpeedDateTime::parse_str(input)
         .ok()
-        .and_then(|dt| speedate_to_chrono(dt, input_timezone))
+        .and_then(|dt| speedate_to_timestamp(&dt, input_timezone))
 }
 
 pub fn parse_input(
     input: Option<&str>,
+    now: Timestamp,
     epoch_unit: Option<EpochUnit>,
-    input_timezone: Option<TimeZoneSpec>,
-) -> Result<DateTime<Utc>, &'static str> {
+    input_timezone: Option<&TimeZoneSpec>,
+) -> Result<Timestamp, &'static str> {
     input.map(str::trim).filter(|i| !i.is_empty()).map_or_else(
-        || Ok(Utc::now()),
+        || Ok(now),
         |i| {
             if let Some(unit) = epoch_unit {
-                return parse_epoch_with_unit(i, unit)
-                    .ok_or("--epoch-unit requires a numeric epoch input");
+                return parse_epoch_with_unit(i, unit);
             }
             parse_epoch_auto(i)
                 .or_else(|| parse_with_speedate(i, input_timezone))
@@ -171,7 +167,10 @@ pub fn parse_input(
                 })
                 .or_else(|| parse_custom_zoned_format(i))
                 .or_else(|| strip_js_tz_name(i).and_then(|s| parse_custom_zoned_format(&s)))
-                .or_else(|| parse_with_dateparser(i, input_timezone))
+                .or_else(|| {
+                    let tz = input_timezone.map_or(TimeZone::UTC, TimeZoneSpec::time_zone);
+                    crate::fallback::parse(i, &tz, now)
+                })
                 .ok_or("Input format not recognized")
         },
     )
@@ -183,54 +182,38 @@ mod tests {
 
     use super::*;
 
-    fn expected_from_millis(millis: i64) -> Result<DateTime<Utc>, &'static str> {
-        Utc.timestamp_millis_opt(millis)
-            .single()
-            .ok_or("invalid millis")
+    fn expected_from_millis(millis: i64) -> Result<Timestamp, &'static str> {
+        Timestamp::from_millisecond(millis).map_err(|_| "invalid millis")
+    }
+
+    // A fixed "now" for inputs that take part of their value from it: 2026-12-14T15:49:07.75Z
+    fn now() -> Timestamp {
+        Timestamp::from_millisecond(1_797_263_347_750).unwrap()
+    }
+
+    fn parse(input: &str) -> Result<Timestamp, &'static str> {
+        parse_input(Some(input), now(), None, None)
     }
 
     #[test]
     fn missing_input() {
-        let now = Utc::now();
-        let result = parse_input(None, None, None).unwrap();
-        assert!(
-            result.timestamp_millis() >= now.timestamp_millis(),
-            "Provided time {result} was not after the start of the test {now}"
-        );
-
-        assert!(
-            result.timestamp_millis() < now.timestamp_millis() + 1000,
-            "Provided time {result} was more than one second after the start of the test {now}"
-        );
+        assert_eq!(parse_input(None, now(), None, None), Ok(now()));
     }
 
     #[test]
     fn empty_input() {
-        let now = Utc::now();
-        let result = parse_input(Some(&String::from(" ")), None, None).unwrap();
-        assert!(
-            result.timestamp_millis() >= now.timestamp_millis(),
-            "Provided time {result} was not after the start of the test {now}"
-        );
-
-        assert!(
-            result.timestamp_millis() < now.timestamp_millis() + 1000,
-            "Provided time {result} was more than one second after the start of the test {now}"
-        );
+        assert_eq!(parse(" "), Ok(now()));
     }
 
     #[test]
     fn epoch_millis_input() {
-        assert_eq!(
-            parse_input(Some("1572213799747"), None, None),
-            expected_from_millis(1572213799747),
-        );
+        assert_eq!(parse("1572213799747"), expected_from_millis(1572213799747),);
     }
 
     #[test]
     fn epoch_micros_input() {
         assert_eq!(
-            parse_input(Some("1572213799747000"), None, None),
+            parse("1572213799747000"),
             expected_from_millis(1572213799747),
         );
     }
@@ -238,7 +221,7 @@ mod tests {
     #[test]
     fn epoch_nanos_input() {
         assert_eq!(
-            parse_input(Some("1572213799747000000"), None, None),
+            parse("1572213799747000000"),
             expected_from_millis(1572213799747),
         );
     }
@@ -247,7 +230,7 @@ mod tests {
     #[test]
     fn epoch_micros_min_16_digit() {
         assert_eq!(
-            parse_input(Some("1000000000000000"), None, None),
+            parse("1000000000000000"),
             expected_from_millis(1000000000000),
         );
     }
@@ -256,7 +239,7 @@ mod tests {
     #[test]
     fn epoch_nanos_min_19_digit() {
         assert_eq!(
-            parse_input(Some("1000000000000000000"), None, None),
+            parse("1000000000000000000"),
             expected_from_millis(1000000000000),
         );
     }
@@ -265,17 +248,14 @@ mod tests {
     // Previously rejected by the digit-count heuristic; now handled by range-based detection.
     #[test]
     fn epoch_micros_pre_2001() {
-        assert_eq!(
-            parse_input(Some("946684800000000"), None, None),
-            expected_from_millis(946684800000),
-        );
+        assert_eq!(parse("946684800000000"), expected_from_millis(946684800000),);
     }
 
     // Pre-2001: 18-digit nanosecond timestamp (2000-01-01T00:00:00 UTC)
     #[test]
     fn epoch_nanos_pre_2001() {
         assert_eq!(
-            parse_input(Some("946684800000000000"), None, None),
+            parse("946684800000000000"),
             expected_from_millis(946684800000),
         );
     }
@@ -283,26 +263,20 @@ mod tests {
     // 10-digit seconds timestamp now explicitly handled by parse_epoch_auto
     #[test]
     fn epoch_seconds_auto() {
-        assert_eq!(
-            parse_input(Some("1572213799"), None, None),
-            expected_from_millis(1572213799000),
-        );
+        assert_eq!(parse("1572213799"), expected_from_millis(1572213799000),);
     }
 
     // Pre-epoch negative seconds
     #[test]
     fn epoch_negative_seconds() {
-        assert_eq!(
-            parse_input(Some("-1"), None, None),
-            expected_from_millis(-1000)
-        );
+        assert_eq!(parse("-1"), expected_from_millis(-1000));
     }
 
     // Forced unit: 14-digit input interpreted as microseconds
     #[test]
     fn epoch_forced_micros_14_digit() {
         assert_eq!(
-            parse_input(Some("10000000000000"), Some(EpochUnit::Micros), None),
+            parse_input(Some("10000000000000"), now(), Some(EpochUnit::Micros), None),
             expected_from_millis(10000000000),
         );
     }
@@ -311,8 +285,17 @@ mod tests {
     #[test]
     fn epoch_forced_seconds_short() {
         assert_eq!(
-            parse_input(Some("60"), Some(EpochUnit::Seconds), None),
+            parse_input(Some("60"), now(), Some(EpochUnit::Seconds), None),
             expected_from_millis(60000),
+        );
+    }
+
+    // Forced unit: past jiff's range, which ends in the year 9999
+    #[test]
+    fn epoch_forced_seconds_out_of_range() {
+        assert_eq!(
+            parse_input(Some("253402300800"), now(), Some(EpochUnit::Seconds), None),
+            Err("Epoch value is outside the years -9999 to 9999"),
         );
     }
 
@@ -320,7 +303,7 @@ mod tests {
     #[test]
     fn epoch_forced_rejects_non_numeric() {
         assert_eq!(
-            parse_input(Some("2020-01-01"), Some(EpochUnit::Millis), None),
+            parse_input(Some("2020-01-01"), now(), Some(EpochUnit::Millis), None),
             Err("--epoch-unit requires a numeric epoch input"),
         );
     }
@@ -328,7 +311,7 @@ mod tests {
     #[test]
     fn rfc3339_input() {
         assert_eq!(
-            parse_input(Some("2019-10-27T15:03:19.747-07:00"), None, None),
+            parse("2019-10-27T15:03:19.747-07:00"),
             expected_from_millis(1572213799747),
         );
     }
@@ -336,7 +319,7 @@ mod tests {
     #[test]
     fn rfc3339_input_no_partial_seconds() {
         assert_eq!(
-            parse_input(Some("2019-10-27T15:03:19-07:00"), None, None),
+            parse("2019-10-27T15:03:19-07:00"),
             expected_from_millis(1572213799000),
         );
     }
@@ -344,7 +327,7 @@ mod tests {
     #[test]
     fn rfc3339_input_zulu() {
         assert_eq!(
-            parse_input(Some("2019-10-27T22:03:19.747Z"), None, None),
+            parse("2019-10-27T22:03:19.747Z"),
             expected_from_millis(1572213799747),
         );
     }
@@ -352,7 +335,7 @@ mod tests {
     #[test]
     fn rfc3339_input_space_instead_of_t() {
         assert_eq!(
-            parse_input(Some("2019-10-27 15:03:19.747-07:00"), None, None),
+            parse("2019-10-27 15:03:19.747-07:00"),
             expected_from_millis(1572213799747),
         );
     }
@@ -360,7 +343,7 @@ mod tests {
     #[test]
     fn rfc3339_input_lowercase_t() {
         assert_eq!(
-            parse_input(Some("2019-10-27t15:03:19.747-07:00"), None, None),
+            parse("2019-10-27t15:03:19.747-07:00"),
             expected_from_millis(1572213799747),
         );
     }
@@ -368,7 +351,7 @@ mod tests {
     #[test]
     fn rfc3339_no_offset_assumed_utc() {
         assert_eq!(
-            parse_input(Some("2019-10-27T22:03:19.747"), None, None),
+            parse("2019-10-27T22:03:19.747"),
             expected_from_millis(1572213799747),
         );
     }
@@ -376,7 +359,7 @@ mod tests {
     #[test]
     fn rfc3339_no_offset_no_millis_assumed_utc() {
         assert_eq!(
-            parse_input(Some("2019-10-27T22:03:19"), None, None),
+            parse("2019-10-27T22:03:19"),
             expected_from_millis(1572213799000),
         );
     }
@@ -384,7 +367,7 @@ mod tests {
     #[test]
     fn rfc3339_lowercase_t_no_offset_assumed_utc() {
         assert_eq!(
-            parse_input(Some("2019-10-27t22:03:19.747"), None, None),
+            parse("2019-10-27t22:03:19.747"),
             expected_from_millis(1572213799747),
         );
     }
@@ -392,7 +375,7 @@ mod tests {
     #[test]
     fn rfc3339_space_separator_no_offset_assumed_utc() {
         assert_eq!(
-            parse_input(Some("2019-10-27 22:03:19.747"), None, None),
+            parse("2019-10-27 22:03:19.747"),
             expected_from_millis(1572213799747),
         );
     }
@@ -400,7 +383,7 @@ mod tests {
     #[test]
     fn custom_unzoned_rfc3339_like_with_space_and_comma() {
         assert_eq!(
-            parse_input(Some("2020-12-17 00:00:34,247"), None, None),
+            parse("2020-12-17 00:00:34,247"),
             expected_from_millis(1608163234247),
         );
     }
@@ -408,7 +391,7 @@ mod tests {
     #[test]
     fn rfc3339_input_comma_decimal_zulu() {
         assert_eq!(
-            parse_input(Some("2019-10-27T22:03:19,747Z"), None, None),
+            parse("2019-10-27T22:03:19,747Z"),
             expected_from_millis(1572213799747),
         );
     }
@@ -416,7 +399,7 @@ mod tests {
     #[test]
     fn rfc3339_input_comma_decimal_with_offset() {
         assert_eq!(
-            parse_input(Some("2019-10-27T15:03:19,747-07:00"), None, None),
+            parse("2019-10-27T15:03:19,747-07:00"),
             expected_from_millis(1572213799747),
         );
     }
@@ -424,7 +407,7 @@ mod tests {
     #[test]
     fn date_spelled_short_month_time_with_dot_input() {
         assert_eq!(
-            parse_input(Some("03 Feb 2020 01:03:10.534"), None, None),
+            parse("03 Feb 2020 01:03:10.534"),
             expected_from_millis(1580691790534),
         );
     }
@@ -432,7 +415,7 @@ mod tests {
     #[test]
     fn date_spelled_short_month_time_with_comma_input() {
         assert_eq!(
-            parse_input(Some("03 Feb 2020 01:03:10,534"), None, None),
+            parse("03 Feb 2020 01:03:10,534"),
             expected_from_millis(1580691790534),
         );
     }
@@ -440,7 +423,7 @@ mod tests {
     #[test]
     fn year_space_date_space_utc() {
         assert_eq!(
-            parse_input(Some("2019-11-22 09:03:44.00 UTC"), None, None),
+            parse("2019-11-22 09:03:44.00 UTC"),
             expected_from_millis(1574413424000),
         );
     }
@@ -448,7 +431,7 @@ mod tests {
     #[test]
     fn time_space_utc_space_date() {
         assert_eq!(
-            parse_input(Some("04:10:39 UTC 2020-02-17"), None, None),
+            parse("04:10:39 UTC 2020-02-17"),
             expected_from_millis(1581912639000),
         );
     }
@@ -456,7 +439,7 @@ mod tests {
     #[test]
     fn test_casssandra_zoned_no_millis() {
         assert_eq!(
-            parse_input(Some("2015-03-07 00:59:56+0100"), None, None),
+            parse("2015-03-07 00:59:56+0100"),
             expected_from_millis(1425686396000),
         );
     }
@@ -464,7 +447,7 @@ mod tests {
     #[test]
     fn test_casssandra_zoned_millis() {
         assert_eq!(
-            parse_input(Some("2015-03-07 00:59:56.001+0100"), None, None),
+            parse("2015-03-07 00:59:56.001+0100"),
             expected_from_millis(1425686396001),
         );
     }
@@ -472,7 +455,7 @@ mod tests {
     #[test]
     fn test_mysql_datetime() {
         assert_eq!(
-            parse_input(Some("2021-01-20 18:13:37.842000"), None, None),
+            parse("2021-01-20 18:13:37.842000"),
             expected_from_millis(1611166417842),
         );
     }
@@ -480,24 +463,21 @@ mod tests {
     #[test]
     fn english_input() {
         assert_eq!(
-            parse_input(Some("May 23, 2020 12:00"), None, None),
+            parse("May 23, 2020 12:00"),
             expected_from_millis(1590235200000),
         );
     }
 
     #[test]
     fn invalid_input() {
-        assert_eq!(
-            parse_input(Some("not a date"), None, None),
-            Err("Input format not recognized"),
-        );
+        assert_eq!(parse("not a date"), Err("Input format not recognized"),);
     }
 
     // nginx/Apache combined access log: 27/Oct/2019:22:03:19 +0000
     #[test]
     fn nginx_access_log_format() {
         assert_eq!(
-            parse_input(Some("27/Oct/2019:22:03:19 +0000"), None, None),
+            parse("27/Oct/2019:22:03:19 +0000"),
             expected_from_millis(1572213799000),
         );
     }
@@ -505,7 +485,7 @@ mod tests {
     #[test]
     fn nginx_access_log_format_nonzero_offset() {
         assert_eq!(
-            parse_input(Some("27/Oct/2019:15:03:19 -0700"), None, None),
+            parse("27/Oct/2019:15:03:19 -0700"),
             expected_from_millis(1572213799000),
         );
     }
@@ -514,7 +494,7 @@ mod tests {
     #[test]
     fn http_date_rfc7231() {
         assert_eq!(
-            parse_input(Some("Sun, 27 Oct 2019 22:03:19 GMT"), None, None),
+            parse("Sun, 27 Oct 2019 22:03:19 GMT"),
             expected_from_millis(1572213799000),
         );
     }
@@ -523,7 +503,7 @@ mod tests {
     #[test]
     fn rfc2822_numeric_utc_offset() {
         assert_eq!(
-            parse_input(Some("Sun, 27 Oct 2019 22:03:19 +0000"), None, None),
+            parse("Sun, 27 Oct 2019 22:03:19 +0000"),
             expected_from_millis(1572213799000),
         );
     }
@@ -531,7 +511,7 @@ mod tests {
     #[test]
     fn rfc2822_nonzero_offset() {
         assert_eq!(
-            parse_input(Some("Sun, 27 Oct 2019 15:03:19 -0700"), None, None),
+            parse("Sun, 27 Oct 2019 15:03:19 -0700"),
             expected_from_millis(1572213799000),
         );
     }
@@ -540,7 +520,7 @@ mod tests {
     #[test]
     fn go_unix_date_format() {
         assert_eq!(
-            parse_input(Some("Sun Oct 27 22:03:19 UTC 2019"), None, None),
+            parse("Sun Oct 27 22:03:19 UTC 2019"),
             expected_from_millis(1572213799000),
         );
     }
@@ -549,11 +529,7 @@ mod tests {
     #[test]
     fn javascript_date_tostring_utc() {
         assert_eq!(
-            parse_input(
-                Some("Sun Oct 27 2019 22:03:19 GMT+0000 (Coordinated Universal Time)"),
-                None,
-                None,
-            ),
+            parse("Sun Oct 27 2019 22:03:19 GMT+0000 (Coordinated Universal Time)"),
             expected_from_millis(1572213799000),
         );
     }
@@ -561,11 +537,7 @@ mod tests {
     #[test]
     fn javascript_date_tostring_nonzero_offset() {
         assert_eq!(
-            parse_input(
-                Some("Sun Oct 27 2019 15:03:19 GMT-0700 (Pacific Daylight Time)"),
-                None,
-                None,
-            ),
+            parse("Sun Oct 27 2019 15:03:19 GMT-0700 (Pacific Daylight Time)"),
             expected_from_millis(1572213799000),
         );
     }
@@ -575,7 +547,7 @@ mod tests {
     fn naive_input_with_input_tz_named() {
         let tz = crate::parse_timezone_spec("America/Los_Angeles").unwrap();
         assert_eq!(
-            parse_input(Some("2019-10-27T15:03:19"), None, Some(tz)),
+            parse_input(Some("2019-10-27T15:03:19"), now(), None, Some(&tz)),
             expected_from_millis(1572213799000),
         );
     }
@@ -584,7 +556,7 @@ mod tests {
     fn naive_input_with_input_tz_fixed_offset() {
         let tz = crate::parse_timezone_spec("-07:00").unwrap();
         assert_eq!(
-            parse_input(Some("2019-10-27T15:03:19"), None, Some(tz)),
+            parse_input(Some("2019-10-27T15:03:19"), now(), None, Some(&tz)),
             expected_from_millis(1572213799000),
         );
     }
@@ -595,7 +567,7 @@ mod tests {
         // With +09:00, it's 9 hours earlier in UTC → 1580691790534 - 9*3600*1000 = 1580659390534
         let tz = crate::parse_timezone_spec("+09:00").unwrap();
         assert_eq!(
-            parse_input(Some("03 Feb 2020 01:03:10.534"), None, Some(tz)),
+            parse_input(Some("03 Feb 2020 01:03:10.534"), now(), None, Some(&tz)),
             expected_from_millis(1580691790534 - 9 * 3600 * 1000),
         );
     }
@@ -604,8 +576,8 @@ mod tests {
     fn dateparser_path_with_input_tz() {
         // "May 23, 2020 12:00" + America/New_York (EDT = UTC-4) → 2020-05-23T16:00:00Z
         let tz = crate::parse_timezone_spec("America/New_York").unwrap();
-        let result = parse_input(Some("May 23, 2020 12:00"), None, Some(tz)).unwrap();
-        assert_eq!(result.timestamp_millis(), 1590249600000);
+        let result = parse_input(Some("May 23, 2020 12:00"), now(), None, Some(&tz)).unwrap();
+        assert_eq!(result.as_millisecond(), 1590249600000);
     }
 
     #[test]
@@ -613,7 +585,12 @@ mod tests {
         // Input already carries its own offset — override must be ignored
         let tz = crate::parse_timezone_spec("Asia/Tokyo").unwrap();
         assert_eq!(
-            parse_input(Some("2019-10-27T15:03:19.747-07:00"), None, Some(tz)),
+            parse_input(
+                Some("2019-10-27T15:03:19.747-07:00"),
+                now(),
+                None,
+                Some(&tz)
+            ),
             expected_from_millis(1572213799747),
         );
     }
@@ -622,8 +599,260 @@ mod tests {
     fn input_tz_does_not_affect_epoch_input() {
         let tz = crate::parse_timezone_spec("Asia/Tokyo").unwrap();
         assert_eq!(
-            parse_input(Some("1572213799747"), None, Some(tz)),
+            parse_input(Some("1572213799747"), now(), None, Some(&tz)),
             expected_from_millis(1572213799747),
         );
+    }
+
+    // The examples documented in dateparser 0.3.1, which timeturner used to fall back to.
+    // Expected values match what chrono-based dateparser returned for them. Inputs
+    // missing a date, time or year take it from now(), as dateparser did.
+    const DATEPARSER_EXAMPLES_UTC: [(&str, &str); 106] = [
+        ("2021-05-01T01:17:02.604456Z", "2021-05-01T01:17:02.604456Z"),
+        ("2017-11-25T22:34:50Z", "2017-11-25T22:34:50Z"),
+        ("Wed, 02 Jun 2021 06:31:39 GMT", "2021-06-02T06:31:39Z"),
+        ("2019-11-29 08:08-08", "2019-11-29T16:08:00Z"),
+        ("2019-11-29 08:08:05-08", "2019-11-29T16:08:05Z"),
+        ("2021-05-02 23:31:36.0741-07", "2021-05-03T06:31:36.0741Z"),
+        ("2021-05-02 23:31:39.12689-07", "2021-05-03T06:31:39.12689Z"),
+        (
+            "2019-11-29 08:15:47.624504-08",
+            "2019-11-29T16:15:47.624504Z",
+        ),
+        ("2017-07-19 03:21:51+00:00", "2017-07-19T03:21:51Z"),
+        ("2014-04-26 05:24:37 PM", "2014-04-26T17:24:37Z"),
+        ("2021-04-30 21:14", "2021-04-30T21:14:00Z"),
+        ("2021-04-30 21:14:10", "2021-04-30T21:14:10Z"),
+        ("2021-04-30 21:14:10.052282", "2021-04-30T21:14:10.052282Z"),
+        ("2014-04-26 17:24:37.123", "2014-04-26T17:24:37.123Z"),
+        (
+            "2014-04-26 17:24:37.3186369",
+            "2014-04-26T17:24:37.3186369Z",
+        ),
+        ("2012-08-03 18:31:59.257000000", "2012-08-03T18:31:59.257Z"),
+        ("2017-11-25 13:31:15 PST", "2017-11-25T21:31:15Z"),
+        ("2017-11-25 13:31 PST", "2017-11-25T21:31:00Z"),
+        ("2014-12-16 06:20:00 UTC", "2014-12-16T06:20:00Z"),
+        ("2014-12-16 06:20:00 GMT", "2014-12-16T06:20:00Z"),
+        ("2014-04-26 13:13:43 +0800", "2014-04-26T05:13:43Z"),
+        ("2014-04-26 13:13:44 +09:00", "2014-04-26T04:13:44Z"),
+        (
+            "2012-08-03 18:31:59.257000000 +0000",
+            "2012-08-03T18:31:59.257Z",
+        ),
+        (
+            "2015-09-30 18:48:56.35272715 UTC",
+            "2015-09-30T18:48:56.35272715Z",
+        ),
+        ("2021-02-21", "2021-02-21T15:49:07.75Z"),
+        ("2021-02-21 PST", "2021-02-21T15:49:07.75Z"),
+        ("2021-02-21 UTC", "2021-02-21T15:49:07.75Z"),
+        ("2020-07-20+08:00", "2020-07-20T15:49:07.75Z"),
+        ("01:06:06", "2026-12-14T01:06:06Z"),
+        ("4:00pm", "2026-12-14T16:00:00Z"),
+        ("6:00 AM", "2026-12-14T06:00:00Z"),
+        ("01:06:06 PST", "2026-12-14T09:06:06Z"),
+        ("4:00pm PST", "2026-12-15T00:00:00Z"),
+        ("6:00 AM PST", "2026-12-14T14:00:00Z"),
+        ("6:00pm UTC", "2026-12-14T18:00:00Z"),
+        ("2021-Feb-21", "2021-02-21T15:49:07.75Z"),
+        ("May 6 at 9:24 PM", "2026-05-06T21:24:00Z"),
+        ("May 27 02:45:27", "2026-05-27T02:45:27Z"),
+        ("May 8, 2009 5:57:51 PM", "2009-05-08T17:57:51Z"),
+        ("September 17, 2012 10:09am", "2012-09-17T10:09:00Z"),
+        ("September 17, 2012, 10:10:09", "2012-09-17T10:10:09Z"),
+        ("May 02, 2021 15:51:31 UTC", "2021-05-02T15:51:31Z"),
+        ("May 02, 2021 15:51 UTC", "2021-05-02T15:51:00Z"),
+        ("May 26, 2021, 12:49 AM PDT", "2021-05-26T07:49:00Z"),
+        ("September 17, 2012 at 10:09am PST", "2012-09-17T18:09:00Z"),
+        ("May 25, 2021", "2021-05-25T15:49:07.75Z"),
+        ("oct 7, 1970", "1970-10-07T15:49:07.75Z"),
+        ("oct 7, 70", "1970-10-07T15:49:07.75Z"),
+        ("oct. 7, 1970", "1970-10-07T15:49:07.75Z"),
+        ("oct. 7, 70", "1970-10-07T15:49:07.75Z"),
+        ("October 7, 1970", "1970-10-07T15:49:07.75Z"),
+        ("12 Feb 2006, 19:17", "2006-02-12T19:17:00Z"),
+        ("12 Feb 2006 19:17", "2006-02-12T19:17:00Z"),
+        ("14 May 2019 19:11:40.164", "2019-05-14T19:11:40.164Z"),
+        ("7 oct 70", "1970-10-07T15:49:07.75Z"),
+        ("7 oct 1970", "1970-10-07T15:49:07.75Z"),
+        ("03 February 2013", "2013-02-03T15:49:07.75Z"),
+        ("1 July 2013", "2013-07-01T15:49:07.75Z"),
+        ("4/8/2014 22:05", "2014-04-08T22:05:00Z"),
+        ("04/08/2014 22:05", "2014-04-08T22:05:00Z"),
+        ("4/8/14 22:05", "2014-04-08T22:05:00Z"),
+        ("04/2/2014 03:00:51", "2014-04-02T03:00:51Z"),
+        ("8/8/1965 12:00:00 AM", "1965-08-08T00:00:00Z"),
+        ("8/8/1965 01:00:01 PM", "1965-08-08T13:00:01Z"),
+        ("8/8/1965 01:00 PM", "1965-08-08T13:00:00Z"),
+        ("8/8/1965 1:00 PM", "1965-08-08T13:00:00Z"),
+        ("8/8/1965 12:00 AM", "1965-08-08T00:00:00Z"),
+        ("4/02/2014 03:00:51", "2014-04-02T03:00:51Z"),
+        ("03/19/2012 10:11:59", "2012-03-19T10:11:59Z"),
+        (
+            "03/19/2012 10:11:59.3186369",
+            "2012-03-19T10:11:59.3186369Z",
+        ),
+        ("3/31/2014", "2014-03-31T15:49:07.75Z"),
+        ("03/31/2014", "2014-03-31T15:49:07.75Z"),
+        ("08/21/71", "1971-08-21T15:49:07.75Z"),
+        ("8/1/71", "1971-08-01T15:49:07.75Z"),
+        ("2014/4/8 22:05", "2014-04-08T22:05:00Z"),
+        ("2014/04/08 22:05", "2014-04-08T22:05:00Z"),
+        ("2014/04/2 03:00:51", "2014-04-02T03:00:51Z"),
+        ("2014/4/02 03:00:51", "2014-04-02T03:00:51Z"),
+        ("2012/03/19 10:11:59", "2012-03-19T10:11:59Z"),
+        (
+            "2012/03/19 10:11:59.3186369",
+            "2012-03-19T10:11:59.3186369Z",
+        ),
+        ("2014/3/31", "2014-03-31T15:49:07.75Z"),
+        ("2014/03/31", "2014-03-31T15:49:07.75Z"),
+        ("3-31-2014", "2014-03-31T15:49:07.75Z"),
+        ("03-3-2014", "2014-03-03T15:49:07.75Z"),
+        ("08-21-71", "1971-08-21T15:49:07.75Z"),
+        ("8-1-71", "1971-08-01T15:49:07.75Z"),
+        ("4-8-2014 22:05", "2014-04-08T22:05:00Z"),
+        ("04-08-2014 22:05", "2014-04-08T22:05:00Z"),
+        ("4-8-14 22:05", "2014-04-08T22:05:00Z"),
+        ("04-2-2014 03:00:51", "2014-04-02T03:00:51Z"),
+        ("8-8-1965 12:00:00 AM", "1965-08-08T00:00:00Z"),
+        ("8-8-1965 01:00:01 PM", "1965-08-08T13:00:01Z"),
+        ("8-8-1965 01:00 PM", "1965-08-08T13:00:00Z"),
+        ("8-8-1965 1:00 PM", "1965-08-08T13:00:00Z"),
+        ("8-8-1965 12:00 AM", "1965-08-08T00:00:00Z"),
+        ("4-02-2014 03:00:51", "2014-04-02T03:00:51Z"),
+        ("03-19-2012 10:11:59", "2012-03-19T10:11:59Z"),
+        (
+            "03-19-2012 10:11:59.3186369",
+            "2012-03-19T10:11:59.3186369Z",
+        ),
+        ("3.31.2014", "2014-03-31T15:49:07.75Z"),
+        ("03.31.2014", "2014-03-31T15:49:07.75Z"),
+        ("08.21.71", "1971-08-21T15:49:07.75Z"),
+        ("2014.03.30", "2014-03-30T15:49:07.75Z"),
+        ("2014.03", "1970-01-01T00:33:34.03Z"),
+        ("171113 14:14:20", "2017-11-13T14:14:20Z"),
+        ("2014年04月08日11时25分18秒", "2014-04-08T11:25:18Z"),
+        ("2014年04月08日", "2014-04-08T15:49:07.75Z"),
+    ];
+
+    #[test]
+    fn dateparser_examples() {
+        for (input, expected) in DATEPARSER_EXAMPLES_UTC {
+            assert_eq!(
+                parse(input),
+                Ok(expected.parse().unwrap()),
+                "input: {input}"
+            );
+        }
+    }
+
+    // The same examples read with --input-timezone America/New_York, where that changes
+    // the result: inputs with a zone or offset of their own are unaffected.
+    const DATEPARSER_EXAMPLES_NEW_YORK: [(&str, &str); 76] = [
+        ("2014-04-26 05:24:37 PM", "2014-04-26T21:24:37Z"),
+        ("2021-04-30 21:14", "2021-05-01T01:14:00Z"),
+        ("2021-04-30 21:14:10", "2021-05-01T01:14:10Z"),
+        ("2021-04-30 21:14:10.052282", "2021-05-01T01:14:10.052282Z"),
+        ("2014-04-26 17:24:37.123", "2014-04-26T21:24:37.123Z"),
+        (
+            "2014-04-26 17:24:37.3186369",
+            "2014-04-26T21:24:37.3186369Z",
+        ),
+        ("2012-08-03 18:31:59.257000000", "2012-08-03T22:31:59.257Z"),
+        ("2014-12-16 06:20:00 UTC", "2014-12-16T11:20:00Z"),
+        (
+            "2015-09-30 18:48:56.35272715 UTC",
+            "2015-09-30T22:48:56.35272715Z",
+        ),
+        ("01:06:06", "2026-12-14T06:06:06Z"),
+        ("4:00pm", "2026-12-14T21:00:00Z"),
+        ("6:00 AM", "2026-12-14T11:00:00Z"),
+        ("May 6 at 9:24 PM", "2026-05-07T01:24:00Z"),
+        ("May 27 02:45:27", "2026-05-27T06:45:27Z"),
+        ("May 8, 2009 5:57:51 PM", "2009-05-08T21:57:51Z"),
+        ("September 17, 2012 10:09am", "2012-09-17T14:09:00Z"),
+        ("September 17, 2012, 10:10:09", "2012-09-17T14:10:09Z"),
+        ("May 25, 2021", "2021-05-25T14:49:07.75Z"),
+        ("oct 7, 1970", "1970-10-07T14:49:07.75Z"),
+        ("oct 7, 70", "1970-10-07T14:49:07.75Z"),
+        ("oct. 7, 1970", "1970-10-07T14:49:07.75Z"),
+        ("oct. 7, 70", "1970-10-07T14:49:07.75Z"),
+        ("October 7, 1970", "1970-10-07T14:49:07.75Z"),
+        ("12 Feb 2006, 19:17", "2006-02-13T00:17:00Z"),
+        ("12 Feb 2006 19:17", "2006-02-13T00:17:00Z"),
+        ("14 May 2019 19:11:40.164", "2019-05-14T23:11:40.164Z"),
+        ("7 oct 70", "1970-10-07T14:49:07.75Z"),
+        ("7 oct 1970", "1970-10-07T14:49:07.75Z"),
+        ("1 July 2013", "2013-07-01T14:49:07.75Z"),
+        ("4/8/2014 22:05", "2014-04-09T02:05:00Z"),
+        ("04/08/2014 22:05", "2014-04-09T02:05:00Z"),
+        ("4/8/14 22:05", "2014-04-09T02:05:00Z"),
+        ("04/2/2014 03:00:51", "2014-04-02T07:00:51Z"),
+        ("8/8/1965 12:00:00 AM", "1965-08-08T04:00:00Z"),
+        ("8/8/1965 01:00:01 PM", "1965-08-08T17:00:01Z"),
+        ("8/8/1965 01:00 PM", "1965-08-08T17:00:00Z"),
+        ("8/8/1965 1:00 PM", "1965-08-08T17:00:00Z"),
+        ("8/8/1965 12:00 AM", "1965-08-08T04:00:00Z"),
+        ("4/02/2014 03:00:51", "2014-04-02T07:00:51Z"),
+        ("03/19/2012 10:11:59", "2012-03-19T14:11:59Z"),
+        (
+            "03/19/2012 10:11:59.3186369",
+            "2012-03-19T14:11:59.3186369Z",
+        ),
+        ("3/31/2014", "2014-03-31T14:49:07.75Z"),
+        ("03/31/2014", "2014-03-31T14:49:07.75Z"),
+        ("08/21/71", "1971-08-21T14:49:07.75Z"),
+        ("8/1/71", "1971-08-01T14:49:07.75Z"),
+        ("2014/4/8 22:05", "2014-04-09T02:05:00Z"),
+        ("2014/04/08 22:05", "2014-04-09T02:05:00Z"),
+        ("2014/04/2 03:00:51", "2014-04-02T07:00:51Z"),
+        ("2014/4/02 03:00:51", "2014-04-02T07:00:51Z"),
+        ("2012/03/19 10:11:59", "2012-03-19T14:11:59Z"),
+        (
+            "2012/03/19 10:11:59.3186369",
+            "2012-03-19T14:11:59.3186369Z",
+        ),
+        ("2014/3/31", "2014-03-31T14:49:07.75Z"),
+        ("2014/03/31", "2014-03-31T14:49:07.75Z"),
+        ("3-31-2014", "2014-03-31T14:49:07.75Z"),
+        ("08-21-71", "1971-08-21T14:49:07.75Z"),
+        ("8-1-71", "1971-08-01T14:49:07.75Z"),
+        ("4-8-2014 22:05", "2014-04-09T02:05:00Z"),
+        ("04-08-2014 22:05", "2014-04-09T02:05:00Z"),
+        ("4-8-14 22:05", "2014-04-09T02:05:00Z"),
+        ("04-2-2014 03:00:51", "2014-04-02T07:00:51Z"),
+        ("8-8-1965 12:00:00 AM", "1965-08-08T04:00:00Z"),
+        ("8-8-1965 01:00:01 PM", "1965-08-08T17:00:01Z"),
+        ("8-8-1965 01:00 PM", "1965-08-08T17:00:00Z"),
+        ("8-8-1965 1:00 PM", "1965-08-08T17:00:00Z"),
+        ("8-8-1965 12:00 AM", "1965-08-08T04:00:00Z"),
+        ("4-02-2014 03:00:51", "2014-04-02T07:00:51Z"),
+        ("03-19-2012 10:11:59", "2012-03-19T14:11:59Z"),
+        (
+            "03-19-2012 10:11:59.3186369",
+            "2012-03-19T14:11:59.3186369Z",
+        ),
+        ("3.31.2014", "2014-03-31T14:49:07.75Z"),
+        ("03.31.2014", "2014-03-31T14:49:07.75Z"),
+        ("08.21.71", "1971-08-21T14:49:07.75Z"),
+        ("2014.03.30", "2014-03-30T14:49:07.75Z"),
+        ("2014.03", "1970-01-01T05:33:34.03Z"),
+        ("171113 14:14:20", "2017-11-13T19:14:20Z"),
+        ("2014年04月08日11时25分18秒", "2014-04-08T15:25:18Z"),
+        ("2014年04月08日", "2014-04-08T14:49:07.75Z"),
+    ];
+
+    #[test]
+    fn dateparser_examples_with_input_tz() {
+        let tz = crate::parse_timezone_spec("America/New_York").unwrap();
+        for (input, expected) in DATEPARSER_EXAMPLES_NEW_YORK {
+            assert_eq!(
+                parse_input(Some(input), now(), None, Some(&tz)),
+                Ok(expected.parse().unwrap()),
+                "input: {input}"
+            );
+        }
     }
 }

@@ -39,7 +39,7 @@ Timeturner is a CLI tool that parses date-time strings from multiple input forma
 
 ```text
 CLI args (clap) → lib.rs::run()
-  → parsing.rs::parse_input()   → DateTime<Utc>
+  → parsing.rs::parse_input()   → Timestamp
   → converting.rs::convert()    → Vec<ConversionResult>
   → Output: ValuePerLine (one per line) or Alfred (JSON)
 ```
@@ -48,8 +48,9 @@ CLI args (clap) → lib.rs::run()
 
 - `main.rs` — CLI entry point using `clap` derive macros; delegates entirely to `lib::run()`
 - `lib.rs` — Orchestrates parsing and conversion; defines `OutputMode` and `DurationUnit` enums
-- `parsing.rs` — Accepts 10+ input formats (RFC3339, epoch millis, natural language, etc.); uses the `dateparser` crate plus custom parsing for edge cases (commas, UTC suffixes)
-- `converting.rs` — Generates multiple output formats from a single `DateTime<Utc>`: RFC3339 UTC, RFC3339 local, epoch milliseconds, human-readable duration, and optional specific duration units
+- `parsing.rs` — Accepts 10+ input formats (RFC3339, epoch millis, natural language, etc.); uses `speedate` plus jiff `strtime` formats for edge cases (commas, UTC suffixes)
+- `fallback.rs` — The last parser tried: dateparser's looser formats (US dates, month names, zone abbreviations), ported to jiff. Inputs missing a date, time or year take it from now
+- `converting.rs` — Generates multiple output formats from a single `jiff::Timestamp`: RFC3339 UTC, RFC3339 local, epoch milliseconds, human-readable duration, and optional specific duration units
 - `alfred.rs` — Alternate output mode formatting results as Alfred workflow JSON
 
 The `--duration-unit` flag (`-d`) changes how the human-readable duration is expressed (seconds, minutes, hours, days, weeks, or fortnights). Without it, `converting.rs` uses `humantime` to auto-format.
