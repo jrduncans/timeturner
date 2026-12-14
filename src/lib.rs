@@ -1,10 +1,12 @@
 use crate::converting::ConversionResult;
-use chrono::prelude::*;
-use chrono_tz::Tz;
 use clap::ValueEnum;
+use jiff::Timestamp;
+use jiff::civil::DateTime;
+use jiff::tz::{Offset, TimeZone};
 
 mod alfred;
 mod converting;
+mod fallback;
 mod parsing;
 
 pub enum OutputMode {
@@ -54,33 +56,41 @@ pub const DEFAULT_OUTPUTS: &[OutputFormat] = &[
     OutputFormat::Duration,
 ];
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub enum TimeZoneSpec {
-    Named(Tz),
-    Fixed(FixedOffset),
+    Named(TimeZone),
+    Fixed(Offset),
 }
 
 impl TimeZoneSpec {
     #[must_use]
-    pub fn naive_to_utc(self, naive: NaiveDateTime) -> Option<DateTime<Utc>> {
+    pub fn time_zone(&self) -> TimeZone {
         match self {
-            TimeZoneSpec::Named(tz) => tz.from_local_datetime(&naive).single().map(|d| d.to_utc()),
-            TimeZoneSpec::Fixed(off) => {
-                off.from_local_datetime(&naive).single().map(|d| d.to_utc())
-            }
+            TimeZoneSpec::Named(tz) => tz.clone(),
+            TimeZoneSpec::Fixed(off) => TimeZone::fixed(*off),
         }
     }
 
+    /// Resolves a civil date-time in this zone, or `None` if it falls in a DST gap or fold.
     #[must_use]
-    pub fn format_rfc3339_millis(self, dt: &DateTime<Utc>) -> String {
-        match self {
-            TimeZoneSpec::Named(tz) => dt
-                .with_timezone(&tz)
-                .to_rfc3339_opts(SecondsFormat::Millis, true),
-            TimeZoneSpec::Fixed(off) => dt
-                .with_timezone(&off)
-                .to_rfc3339_opts(SecondsFormat::Millis, true),
-        }
+    pub fn civil_to_timestamp(&self, civil: DateTime) -> Option<Timestamp> {
+        civil_to_timestamp(&self.time_zone(), civil)
+    }
+}
+
+/// Resolves a civil date-time in `tz`, or `None` if it falls in a DST gap or fold.
+pub(crate) fn civil_to_timestamp(tz: &TimeZone, civil: DateTime) -> Option<Timestamp> {
+    tz.to_ambiguous_timestamp(civil).unambiguous().ok()
+}
+
+/// Formats as RFC 3339 with millisecond precision, using `Z` for a zero offset.
+#[must_use]
+pub fn format_rfc3339_millis(timestamp: Timestamp, tz: &TimeZone) -> String {
+    let offset = tz.to_offset(timestamp);
+    if offset == Offset::UTC {
+        format!("{timestamp:.3}")
+    } else {
+        format!("{:.3}", timestamp.display_with_offset(offset))
     }
 }
 
@@ -91,22 +101,19 @@ impl TimeZoneSpec {
 ///
 /// Returns an error string if the input is not a recognized IANA name or fixed offset.
 ///
-/// # Panics
-///
-/// Never panics.
 pub fn parse_timezone_spec(s: &str) -> Result<TimeZoneSpec, String> {
     if s.eq_ignore_ascii_case("Z") || s.eq_ignore_ascii_case("UTC") {
-        return Ok(TimeZoneSpec::Fixed(FixedOffset::east_opt(0).unwrap()));
+        return Ok(TimeZoneSpec::Fixed(Offset::UTC));
     }
     if let Some(offset) = try_parse_fixed_offset(s) {
         return Ok(TimeZoneSpec::Fixed(offset));
     }
-    s.parse::<Tz>()
+    TimeZone::get(s)
         .map(TimeZoneSpec::Named)
         .map_err(|_| format!("Unknown timezone: {s}"))
 }
 
-fn try_parse_fixed_offset(s: &str) -> Option<FixedOffset> {
+fn try_parse_fixed_offset(s: &str) -> Option<Offset> {
     let (sign, rest) = match s.chars().next()? {
         '+' => (1i32, &s[1..]),
         '-' => (-1i32, &s[1..]),
@@ -125,7 +132,11 @@ fn try_parse_fixed_offset(s: &str) -> Option<FixedOffset> {
         return None;
     };
     let total_secs = sign * (hours * 3600 + minutes * 60);
-    FixedOffset::east_opt(total_secs)
+    // jiff allows offsets up to 25:59:59; keep to less than a day, as RFC 3339 output expects.
+    if total_secs.abs() >= 24 * 3600 {
+        return None;
+    }
+    Offset::from_seconds(total_secs).ok()
 }
 
 /// Takes an optional input and prints conversions to different date-time formats.
@@ -141,15 +152,16 @@ pub fn run(
     output_mode: &OutputMode,
     extra_duration_unit: Option<DurationUnit>,
     epoch_unit: Option<EpochUnit>,
-    input_timezone: Option<TimeZoneSpec>,
-    output_timezone: Option<TimeZoneSpec>,
+    input_timezone: Option<&TimeZoneSpec>,
+    output_timezone: Option<&TimeZoneSpec>,
     outputs: Option<&[OutputFormat]>,
 ) -> Result<(), &'static str> {
     let outputs = outputs.unwrap_or(DEFAULT_OUTPUTS);
-    let parsed_input = parsing::parse_input(input, epoch_unit, input_timezone)?;
+    let now = Timestamp::now();
+    let parsed_input = parsing::parse_input(input, now, epoch_unit, input_timezone)?;
     let conversion_results = converting::convert(
-        &parsed_input,
-        &Utc::now(),
+        parsed_input,
+        now,
         outputs,
         output_timezone,
         extra_duration_unit,
@@ -186,7 +198,7 @@ mod tests {
         let Ok(TimeZoneSpec::Fixed(off)) = parse_timezone_spec("Z") else {
             panic!("expected Fixed");
         };
-        assert_eq!(off.utc_minus_local(), 0);
+        assert_eq!(off.seconds(), 0);
     }
 
     #[test]
@@ -202,7 +214,7 @@ mod tests {
         let Ok(TimeZoneSpec::Fixed(off)) = parse_timezone_spec("+05:30") else {
             panic!("expected Fixed");
         };
-        assert_eq!(off.utc_minus_local(), -(5 * 3600 + 30 * 60));
+        assert_eq!(off.seconds(), 5 * 3600 + 30 * 60);
     }
 
     #[test]
@@ -210,7 +222,7 @@ mod tests {
         let Ok(TimeZoneSpec::Fixed(off)) = parse_timezone_spec("-08:00") else {
             panic!("expected Fixed");
         };
-        assert_eq!(off.utc_minus_local(), 8 * 3600);
+        assert_eq!(off.seconds(), -8 * 3600);
     }
 
     #[test]
@@ -218,7 +230,7 @@ mod tests {
         let Ok(TimeZoneSpec::Fixed(off)) = parse_timezone_spec("+0530") else {
             panic!("expected Fixed");
         };
-        assert_eq!(off.utc_minus_local(), -(5 * 3600 + 30 * 60));
+        assert_eq!(off.seconds(), 5 * 3600 + 30 * 60);
     }
 
     #[test]
@@ -226,7 +238,12 @@ mod tests {
         let Ok(TimeZoneSpec::Fixed(off)) = parse_timezone_spec("-0800") else {
             panic!("expected Fixed");
         };
-        assert_eq!(off.utc_minus_local(), 8 * 3600);
+        assert_eq!(off.seconds(), -8 * 3600);
+    }
+
+    #[test]
+    fn parse_timezone_spec_rejects_day_long_offset() {
+        assert!(parse_timezone_spec("+24:00").is_err());
     }
 
     #[test]
