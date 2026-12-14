@@ -19,7 +19,7 @@ pkl = "0.33.1"
 jactionlint = "2.7.1"
 gitleaks = "8.30.1"
 typos = "1.53.0"
-rumdl = "0.4.1"
+rumdl = "0.4.2"
 shellcheck = "0.12.0"
 
 [tasks.test]
