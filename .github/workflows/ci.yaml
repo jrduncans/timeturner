@@ -16,6 +16,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Jobs with install_args install only what they need; don't auto-install the rest.
+  MISE_TASK_RUN_AUTO_INSTALL: "false"
 
 jobs:
   check:
@@ -35,10 +37,11 @@ jobs:
         with:
           version: 2026.12.6
 
-      # Restores the Cargo target tree that the last push to main compiled. Only
-      # pushes to main save; pull requests restore without saving. It comes after
-      # mise so the cache key names the pinned rustc and the mise-installed mbx
-      # is reused. Release builds deliberately do not use it.
+      # Restores the Cargo target tree and incremental state. Pushes to main save
+      # the target tree when dependencies change and incremental state per push;
+      # pull requests only restore. Comes after mise so the cache key names the
+      # pinned rustc and the mise-installed mbx is reused. Release builds
+      # deliberately do not use it.
       - name: Restore Rust build cache
         uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
         with:
@@ -73,6 +76,7 @@ jobs:
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+          install_args: rust mr-boxington
 
       # See the Check job.
       - name: Restore Rust build cache
