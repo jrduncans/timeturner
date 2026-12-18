@@ -1,0 +1,5 @@
+# Settings for typos (run by hk; see hk.pkl).
+
+[default.extend-words]
+# The GitHub Actions linter, which typos would change to "arbiter".
+arbitre = "arbitre"
