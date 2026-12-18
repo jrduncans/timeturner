@@ -7,7 +7,7 @@ Tools are managed with [mise](https://mise.jdx.dev) and checks run through
 
 ```bash
 mise install   # Rust, hk and the linters, at the versions in mise.lock
-hk install     # pre-commit (formatting and lint) and pre-push (tests) hooks
+hk install     # pre-commit (formatting and lint) and pre-push (secrets, tests) hooks
 ```
 
 See [CLAUDE.md](CLAUDE.md) for build, test, lint, and format commands.
