@@ -52,38 +52,38 @@ signer = "sigstore-oidc:https://github.com/jdx/hk/.github/workflows/release.yml"
 repository_ids = { repository = "922514152" }
 
 [[tools.mr-boxington]]
-version = "2.0.1"
+version = "2.2.0"
 backend = "packslip:github.com/jdx/mr-boxington"
-specifiers = ["2.0.1"]
+specifiers = ["2.2.0"]
 
 [tools.mr-boxington."platforms.linux-x64"]
-checksum = "sha256:60e618def0d8d9ebabf91dfadc344d165f23d23365e22488a3cf39a92bd62a7b"
-url = "https://github.com/jdx/mr-boxington/releases/download/v2.0.1/mbx-x86_64-unknown-linux-gnu.tar.gz"
+checksum = "sha256:b3acce88bb46112ffe26f2a8610290a3a235b95ffe7f25b8e2e151e3071513a1"
+url = "https://github.com/jdx/mr-boxington/releases/download/v2.2.0/mbx-x86_64-unknown-linux-gnu.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/mr-boxington/.github/workflows/release.yml"
 repository_ids = { repository = "1340721957" }
 
 [tools.mr-boxington."platforms.macos-arm64"]
-checksum = "sha256:eb1843d66f58c9879a815c70006ba3a84dfe7996fab10ef2e2fdf4f134e35e92"
-url = "https://github.com/jdx/mr-boxington/releases/download/v2.0.1/mbx-aarch64-apple-darwin.tar.gz"
+checksum = "sha256:98e1015f18f6b90c27365f0721f6ded9af5def1dbe5cb07ee2c1f253002eef72"
+url = "https://github.com/jdx/mr-boxington/releases/download/v2.2.0/mbx-aarch64-apple-darwin.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/mr-boxington/.github/workflows/release.yml"
 repository_ids = { repository = "1340721957" }
 
 [[tools.pkl]]
-version = "0.33.1"
+version = "0.33.2"
 backend = "aqua:apple/pkl"
-specifiers = ["0.33.1"]
+specifiers = ["0.33.2"]
 
 [tools.pkl."platforms.linux-x64"]
-checksum = "sha256:acbca9bb4f31139d09e295d03c9fb25f77edf5a74af4e772b56b32dc6dc17c44"
+checksum = "sha256:bbed52ae778a1b403a919e68587862149bdd4b6b6bbb869df4c92aa30bfb2dce"
 checksum_source = "mise-versions"
-url = "https://github.com/apple/pkl/releases/download/0.33.1/pkl-linux-amd64"
-url_api = "https://api.github.com/repos/apple/pkl/releases/assets/764390166"
+url = "https://github.com/apple/pkl/releases/download/0.33.2/pkl-linux-amd64"
+url_api = "https://api.github.com/repos/apple/pkl/releases/assets/897409251"
 
 [tools.pkl."platforms.macos-arm64"]
-checksum = "sha256:6f93ddf6524a5771bd4b6ebde11010c6dfee8e3a8906ffebaa8f52f8a0ba16b7"
+checksum = "sha256:7f9856933d5008707f784f799c9cb06cd2b7c9f154b53354b1b8a43a28dcf636"
 checksum_source = "mise-versions"
-url = "https://github.com/apple/pkl/releases/download/0.33.1/pkl-macos-aarch64"
-url_api = "https://api.github.com/repos/apple/pkl/releases/assets/764390310"
+url = "https://github.com/apple/pkl/releases/download/0.33.2/pkl-macos-aarch64"
+url_api = "https://api.github.com/repos/apple/pkl/releases/assets/897409399"
 
 [[tools.rumdl]]
 version = "0.4.2"

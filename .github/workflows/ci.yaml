@@ -33,9 +33,9 @@ jobs:
       # Installs every tool in mise.toml, including Rust, with --locked since
       # the repository has a mise.lock.
       - name: Set up mise tools
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.11
+          version: 2026.12.12
 
       # Restores the Cargo target tree and incremental state. Pushes to main save
       # the target tree when dependencies change and incremental state per push;
@@ -43,7 +43,7 @@ jobs:
       # pinned rustc and the mise-installed mbx is reused. Release builds
       # deliberately do not use it.
       - name: Restore Rust build cache
-        uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
+        uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1.10.1
         with:
           cache-key-suffix: check
 
@@ -73,14 +73,14 @@ jobs:
           persist-credentials: false
 
       - name: Set up mise tools
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.11
+          version: 2026.12.12
           install_args: rust mr-boxington
 
       # See the Check job.
       - name: Restore Rust build cache
-        uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
+        uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1.10.1
         with:
           cache-key-suffix: test
 
