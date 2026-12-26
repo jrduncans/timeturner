@@ -30,17 +30,19 @@ env:
 
 jobs:
   build:
-    name: Build ${{ matrix.job.target }}
+    name: Build ${{ matrix.job.name }}
+    # Both Mac targets build in one job: macOS runners can be short, and GitHub
+    # cancels a job that waits 15 minutes for one, so each run asks for only one.
     strategy:
       matrix:
         job:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
-          - { os: macos-latest, target: x86_64-apple-darwin }
-          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { name: linux, os: ubuntu-latest, targets: x86_64-unknown-linux-musl }
+          - { name: macos, os: macos-latest, targets: x86_64-apple-darwin aarch64-apple-darwin }
     runs-on: ${{ matrix.job.os }}
     timeout-minutes: 30
     env:
-      TARGET: ${{ matrix.job.target }}
+      # Space-separated.
+      TARGETS: ${{ matrix.job.targets }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,25 +58,36 @@ jobs:
           # Release builds never restore a cache, so a poisoned entry can't reach a binary.
           cache: false
 
-      # mise installs Rust through rustup, so this adds the target to that toolchain.
-      - name: Add Rust target
-        run: rustup target add "$TARGET"
+      # mise installs Rust through rustup, so this adds the targets to that toolchain.
+      - name: Add Rust targets
+        run: |
+          for target in $TARGETS; do
+            rustup target add "$target"
+          done
 
       - name: Install musl tools
-        if: matrix.job.target == 'x86_64-unknown-linux-musl'
+        if: matrix.job.name == 'linux'
         run: sudo apt-get install -y musl-tools
 
-      - name: Build release binary
-        run: cargo build --verbose --locked --release --target "$TARGET"
+      - name: Build release binaries
+        run: |
+          for target in $TARGETS; do
+            cargo build --verbose --locked --release --target "$target"
+          done
 
-      - name: Strip release binary
-        run: strip "target/$TARGET/release/timeturner"
+      - name: Strip release binaries
+        run: |
+          for target in $TARGETS; do
+            mkdir -p "binaries/timeturner-$target"
+            strip -o "binaries/timeturner-$target/timeturner" "target/$target/release/timeturner"
+          done
 
-      - name: Upload binary
+      # Holds a timeturner-<target> directory for each target.
+      - name: Upload binaries
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: timeturner-${{ matrix.job.target }}
-          path: target/${{ matrix.job.target }}/release/timeturner
+          name: binaries-${{ matrix.job.name }}
+          path: binaries/
           retention-days: 1
 
   # Packaging runs on Linux: macOS runners can be short, and this job needs
@@ -110,7 +123,8 @@ jobs:
       - name: Download binaries
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: timeturner-*
+          pattern: binaries-*
+          merge-multiple: true
 
       - name: Install LLVM tools
         run: sudo apt-get install -y llvm
