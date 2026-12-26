@@ -35,7 +35,7 @@ jobs:
       - name: Set up mise tools
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.15
 
       # Restores the Cargo target tree and incremental state. Pushes to main save
       # the target tree when dependencies change and incremental state per push;
@@ -43,7 +43,7 @@ jobs:
       # pinned rustc and the mise-installed mbx is reused. Release builds
       # deliberately do not use it.
       - name: Restore Rust build cache
-        uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1.10.1
+        uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
           cache-key-suffix: check
 
@@ -75,12 +75,12 @@ jobs:
       - name: Set up mise tools
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.15
           install_args: rust mr-boxington
 
       # See the Check job.
       - name: Restore Rust build cache
-        uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1.10.1
+        uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
           cache-key-suffix: test
 
