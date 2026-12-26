@@ -40,7 +40,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.15
           # mise audit reads versions from mise.toml; it doesn't need the tools.
           install: false
       # mise audit exits 1 when it finds advisories, which code scanning then
