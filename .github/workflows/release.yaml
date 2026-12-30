@@ -140,12 +140,12 @@ jobs:
       - name: Create Alfred workflow
         run: |
           mkdir -p alfred-workflow
-          cp alfred/info.plist alfred/icon.png alfred-workflow/
+          cp -R alfred/info.plist alfred/icon.png alfred/images alfred-workflow/
           cp timeturner-universal-apple-darwin/timeturner alfred-workflow/
           python3 .github/set-plist-version.py alfred-workflow/info.plist "$VERSION"
           chmod +x alfred-workflow/timeturner
           mkdir -p dist
-          (cd alfred-workflow && zip ../dist/timeturner.alfredworkflow icon.png info.plist timeturner)
+          (cd alfred-workflow && zip -r ../dist/timeturner.alfredworkflow icon.png images info.plist timeturner)
 
       # Release asset names must not change: the Homebrew formula and
       # `mise use github:jrduncans/timeturner` both depend on them.

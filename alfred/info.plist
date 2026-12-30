@@ -109,10 +109,14 @@
 
 Convert an epoch value or date-time to other formats via the `timeturner` keyword. Leave it empty for the current time.
 
+![Converting epoch milliseconds](images/results.png)
+
 * &lt;kbd&gt;↩&lt;/kbd&gt; Paste the result.
 * &lt;kbd&gt;⌘&lt;/kbd&gt;&lt;kbd&gt;C&lt;/kbd&gt; Copy the result.
 
 Type `-` after the date-time to see the options, such as its timezone or the unit of an epoch value.
+
+![Listing the options](images/options.png)
 
 Alternatively, use the `ttm` keyword to always read numbers as epoch milliseconds. It is an example of a keyword with its own options: change it, or add more, in the Workflow’s Configuration.
 </string>

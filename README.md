@@ -138,7 +138,7 @@ Default: `utc,zoned,millis,duration`
 
 ## Alfred Usage
 
-![Alfred Timeturner Screenshot](AlfredTimeturnerScreenshot.png "Alfred Timeturner Screenshot")
+![Converting epoch milliseconds in Alfred](alfred/images/results.png)
 
 Type `timeturner`, then the date-time to convert, or nothing for the current time. Press Return on a result to paste it.
 
@@ -149,6 +149,8 @@ The command line's options work in Alfred too, before or after the date-time, wh
 `timeturner 2019-11-30 16:23:40 --input-timezone America/New_York -d days`
 
 Type `-` to list the options. Choosing one fills it in, then lists its values. For a timezone, type part of a city's name, such as `york`.
+
+![Listing the options in Alfred](alfred/images/options.png)
 
 ### Keywords and aliases
 
