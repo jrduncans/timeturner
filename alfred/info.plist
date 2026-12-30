@@ -107,14 +107,14 @@
 	<key>readme</key>
 	<string>## Usage
 
-Convert an epoch value or date-time to other formats via the `timeturner` or `tt` keyword. Leave it empty for the current time.
+Convert an epoch value or date-time to other formats via the `timeturner` keyword. Leave it empty for the current time.
 
 * &lt;kbd&gt;↩&lt;/kbd&gt; Paste the result.
 * &lt;kbd&gt;⌘&lt;/kbd&gt;&lt;kbd&gt;C&lt;/kbd&gt; Copy the result.
 
 Type `-` after the date-time to see the options, such as its timezone or the unit of an epoch value.
 
-Set up keywords with their own options in the Workflow’s Configuration. For example, `ttm = -u millis` makes `ttm` always read numbers as epoch milliseconds.
+Alternatively, use the `ttm` keyword to always read numbers as epoch milliseconds. It is an example of a keyword with its own options: change it, or add more, in the Workflow’s Configuration.
 </string>
 	<key>uidata</key>
 	<dict>
@@ -143,13 +143,13 @@ Set up keywords with their own options in the Workflow’s Configuration. For ex
 			<key>label</key>
 			<string>Keywords</string>
 			<key>description</key>
-			<string>Separate keywords with ||. Add one for each alias below.</string>
+			<string>Separate keywords with ||. Each can have its own options, set below.</string>
 			<key>config</key>
 			<dict>
 				<key>default</key>
-				<string>timeturner||tt</string>
+				<string>timeturner||ttm</string>
 				<key>placeholder</key>
-				<string>timeturner||tt</string>
+				<string>timeturner||ttm</string>
 				<key>required</key>
 				<true/>
 				<key>trim</key>
@@ -164,12 +164,11 @@ Set up keywords with their own options in the Workflow’s Configuration. For ex
 			<key>label</key>
 			<string>Aliases</string>
 			<key>description</key>
-			<string>Options for a keyword, one per line, such as: ttm = -u millis
-Options you type win over these.</string>
+			<string>Options for a keyword, one per line. Options you type win over these.</string>
 			<key>config</key>
 			<dict>
 				<key>default</key>
-				<string></string>
+				<string>ttm = -u millis</string>
 				<key>required</key>
 				<false/>
 				<key>trim</key>

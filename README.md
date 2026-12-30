@@ -140,26 +140,29 @@ Default: `utc,zoned,millis,duration`
 
 ![Alfred Timeturner Screenshot](AlfredTimeturnerScreenshot.png "Alfred Timeturner Screenshot")
 
-Type `tt` or `timeturner`, then the date-time to convert, or nothing for the current time. Press Return on a result to paste it.
+Type `timeturner`, then the date-time to convert, or nothing for the current time. Press Return on a result to paste it.
 
 ### Options
 
 The command line's options work in Alfred too, before or after the date-time, which needs no quotes:
 
-`tt 2019-11-30 16:23:40 --input-timezone America/New_York -d days`
+`timeturner 2019-11-30 16:23:40 --input-timezone America/New_York -d days`
 
 Type `-` to list the options. Choosing one fills it in, then lists its values. For a timezone, type part of a city's name, such as `york`.
 
-### Aliases
+### Keywords and aliases
 
-To use the same options often, give them their own keyword. In the workflow's settings (**Configure Workflow…** in Alfred's preferences), add the keyword to **Keywords**, and a line with its options to **Aliases**:
+A keyword can have its own options, like a shell alias. The workflow comes with one, `ttm`, which always reads numbers as epoch milliseconds, like the shell's `alias ttm='timeturner -u millis'`. To change it or add others, choose **Configure Workflow…** in Alfred's preferences. Each keyword goes in **Keywords**, and its options go on a line in **Aliases**:
 
 ```text
-Keywords   timeturner||tt||ttm
+Keywords   timeturner||ttm||tt
 
 Aliases    ttm = -u millis
+           tt = -d days
 ```
 
-`ttm 20201230` then always reads the number as epoch milliseconds, like the shell's `alias ttm='timeturner -u millis'`. An alias for `tt` itself, such as `tt = -d days`, sets its default options. Options you type win over an alias's.
+A keyword with no line in **Aliases**, such as `timeturner` here, has no extra options. Options you type win over an alias's.
+
+Before version 3, `tt` was a keyword by default. To keep using it, add it to **Keywords**.
 
 If you go back and edit only the keyword, Alfred keeps showing the old results until you also change the text after it.
