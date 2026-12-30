@@ -25,11 +25,11 @@
 	<key>createdby</key>
 	<string>Stephen Duncan Jr</string>
 	<key>description</key>
-	<string>manipulate date-time strings</string>
+	<string>Convert epoch values and date-times between formats and timezones</string>
 	<key>disabled</key>
 	<false/>
 	<key>name</key>
-	<string>timeturner</string>
+	<string>Timeturner</string>
 	<key>objects</key>
 	<array>
 		<dict>
@@ -77,7 +77,7 @@
 				<key>queuemode</key>
 				<integer>1</integer>
 				<key>runningsubtext</key>
-				<string>parsing</string>
+				<string>Converting…</string>
 				<key>script</key>
 				<string>xattr -d com.apple.quarantine ./timeturner 2&gt;/dev/null
 # Also reads the aliases setting and the typed keyword, from the environment
@@ -88,9 +88,9 @@
 				<key>scriptfile</key>
 				<string></string>
 				<key>subtext</key>
-				<string>date</string>
+				<string>Epoch value or date-time, or empty for now</string>
 				<key>title</key>
-				<string></string>
+				<string>Convert a date-time</string>
 				<key>type</key>
 				<integer>0</integer>
 				<key>withspace</key>
@@ -105,11 +105,17 @@
 		</dict>
 	</array>
 	<key>readme</key>
-	<string>Convert date time formats such as epoch millis or RFC3339.
+	<string>## Usage
 
-Type `tt` and a date-time. Type `-` after it to see the options.
+Convert an epoch value or date-time to other formats via the `timeturner` or `tt` keyword. Leave it empty for the current time.
 
-To give options their own keyword, add the keyword to Keywords, and a line such as `ttm = -u millis` to Aliases.</string>
+* &lt;kbd&gt;↩&lt;/kbd&gt; Paste the result.
+* &lt;kbd&gt;⌘&lt;/kbd&gt;&lt;kbd&gt;C&lt;/kbd&gt; Copy the result.
+
+Type `-` after the date-time to see the options, such as its timezone or the unit of an epoch value.
+
+Set up keywords with their own options in the Workflow’s Configuration. For example, `ttm = -u millis` makes `ttm` always read numbers as epoch milliseconds.
+</string>
 	<key>uidata</key>
 	<dict>
 		<key>158B10E9-8D78-48B0-B107-3FB1740BA235</key>
