@@ -202,6 +202,20 @@ fn epoch_value_to_timestamp(value: i64, unit: EpochUnit) -> Option<Timestamp> {
     .ok()
 }
 
+// Parses ISO 8601's basic format, such as 20201230T153000Z, 20201230T1530+0530 or, with no
+// zone, 20201230T153000. The `T` means it can't be an epoch value.
+fn parse_iso_basic(input: &str, input_timezone: Option<&TimeZoneSpec>) -> Option<Timestamp> {
+    let (date, time) = input.split_once(['T', 't'])?;
+    if date.len() != 8 || !date.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    if time.contains(['Z', 'z', '+', '-']) {
+        input.parse().ok()
+    } else {
+        resolve_unzoned(input.parse().ok()?, input_timezone)
+    }
+}
+
 fn parse_with_speedate(input: &str, input_timezone: Option<&TimeZoneSpec>) -> Option<Timestamp> {
     SpeedDateTime::parse_str(input)
         .ok()
@@ -233,6 +247,7 @@ pub fn parse_input(
                     .ok_or(EPOCH_OUT_OF_RANGE);
             }
             parse_with_speedate(i, input_timezone)
+                .or_else(|| parse_iso_basic(i, input_timezone))
                 .or_else(|| parse_custom_unzoned_format(i, input_timezone))
                 .or_else(|| {
                     replace_comma_decimal(i).and_then(|normalized| {
@@ -412,6 +427,45 @@ mod tests {
     #[test]
     fn compact_date_time() {
         assert_eq!(parse("20201230153000"), parse("2020-12-30T15:30:00Z"));
+    }
+
+    #[test]
+    fn iso_basic_format() {
+        for (basic, extended) in [
+            ("20201230T153000Z", "2020-12-30T15:30:00Z"),
+            ("20201230T153000", "2020-12-30T15:30:00Z"),
+            ("20201230T153000.123Z", "2020-12-30T15:30:00.123Z"),
+            ("20201230T153000,123Z", "2020-12-30T15:30:00.123Z"),
+            ("20201230T1530Z", "2020-12-30T15:30:00Z"),
+            ("20201230T153000-0800", "2020-12-30T15:30:00-08:00"),
+            ("20201230T153000+05:30", "2020-12-30T15:30:00+05:30"),
+            ("20201230T153000+05", "2020-12-30T15:30:00+05:00"),
+            ("18500102T030405Z", "1850-01-02T03:04:05Z"),
+        ] {
+            let expected = parse(extended);
+            assert!(expected.is_ok(), "{extended}");
+            assert_eq!(parse(basic), expected, "{basic}");
+        }
+    }
+
+    #[test]
+    fn iso_basic_format_uses_input_timezone_without_a_zone() {
+        let tokyo = crate::parse_timezone_spec("Asia/Tokyo").unwrap();
+        let parse = |input| parse_input(Some(input), now(), None, Some(&tokyo));
+        assert_eq!(parse("20201230T153000"), parse("2020-12-30T06:30:00Z"));
+        assert_eq!(parse("20201230T153000Z"), parse("2020-12-30T15:30:00Z"));
+    }
+
+    #[test]
+    fn iso_basic_format_rejects_invalid_dates() {
+        for input in [
+            "20201330T153000Z",
+            "20201230T253000Z",
+            "20201230T",
+            "2020123T153000Z",
+        ] {
+            assert!(parse(input).is_err(), "{input}");
+        }
     }
 
     // Not a real date, outside 1900 to 2100, signed, or another length: still an epoch value
