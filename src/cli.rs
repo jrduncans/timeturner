@@ -20,33 +20,40 @@ pub struct Opt {
     #[arg(long)]
     pub alfred: bool,
 
+    // Alfred shows only each option's first paragraph, in one line of about 85 characters. So does
+    // `-h`; `--help` shows it all.
     /// Also show the duration in this unit
     #[arg(short, long)]
     pub duration_unit: Option<DurationUnit>,
 
-    /// How to read inputs that are only digits: always as an epoch in this unit (seconds/s,
-    /// millis/ms, micros/us, nanos/ns), or with auto, always as an epoch in a unit chosen by size
+    /// Always read numbers as an epoch in this unit, or "auto" to choose by size
+    ///
+    /// Short names work too: s, ms, us and ns. Without this option, digits that form a date are
+    /// read as that date. Inputs that aren't numbers aren't affected.
     #[arg(short = 'u', long)]
     pub epoch_unit: Option<EpochUnit>,
 
     #[arg(
-        help = "Timezone to assume for inputs lacking explicit zone info (IANA name or fixed offset, e.g. America/New_York, -05:00)",
         long,
         allow_hyphen_values = true,
         value_parser = crate::parse_timezone_spec,
+        help = "Timezone of inputs that don't include one (default: UTC)",
+        long_help = "Timezone of inputs that don't include one (default: UTC)\n\n\
+            An IANA name or fixed offset, e.g. America/New_York, -05:00.",
     )]
     pub input_timezone: Option<TimeZoneSpec>,
 
-    /// Timezone used for the zoned RFC3339 output (defaults to system local; IANA name or fixed
-    /// offset)
     #[arg(
         long,
         allow_hyphen_values = true,
         value_parser = crate::parse_timezone_spec,
+        help = "Timezone of the zoned output (default: your system's)",
+        long_help = "Timezone of the zoned output (default: your system's)\n\n\
+            An IANA name or fixed offset, e.g. America/New_York, -05:00.",
     )]
     pub output_timezone: Option<TimeZoneSpec>,
 
-    /// Comma-separated list of outputs to produce (default: utc,zoned,millis,duration)
+    /// Which outputs to show, separated by commas (default: utc,zoned,millis,duration)
     // `Set`, because the default for a list adds to an earlier `-o` instead of overriding it.
     #[arg(short = 'o', long, value_delimiter = ',', action = ArgAction::Set, num_args = 1)]
     pub outputs: Option<Vec<OutputFormat>>,

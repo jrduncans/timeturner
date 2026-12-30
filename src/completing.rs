@@ -283,6 +283,16 @@ mod tests {
     }
 
     #[test]
+    fn option_descriptions_fit_on_one_line() {
+        let Query::Incomplete(suggestions) = parse_query("-") else {
+            panic!("expected suggestions");
+        };
+        for Suggestion { subtitle, .. } in suggestions {
+            assert!((1..=85).contains(&subtitle.len()), "{subtitle}");
+        }
+    }
+
+    #[test]
     fn suggests_long_options() {
         assert_eq!(suggested("1 --out"), ["1 --output-timezone ", "1 -o "]);
     }
