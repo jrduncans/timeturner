@@ -168,7 +168,8 @@ Alternatively, use the `ttm` keyword to always read numbers as epoch millisecond
 			<key>label</key>
 			<string>Aliases</string>
 			<key>description</key>
-			<string>Options for a keyword, one per line. Options you type win over these.</string>
+			<string>Options for a keyword, one per line, such as: ttm = -u millis
+Options you type win over these.</string>
 			<key>config</key>
 			<dict>
 				<key>default</key>
