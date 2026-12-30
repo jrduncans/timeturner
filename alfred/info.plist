@@ -79,8 +79,7 @@
 				<key>runningsubtext</key>
 				<string>Converting…</string>
 				<key>script</key>
-				<string>xattr -d com.apple.quarantine ./timeturner 2&gt;/dev/null
-# Also reads the aliases setting and the typed keyword, from the environment
+				<string># Also reads the aliases setting and the typed keyword, from the environment
 ./timeturner --alfred -- "$1"
 </string>
 				<key>scriptargtype</key>
