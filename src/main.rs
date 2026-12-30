@@ -19,7 +19,7 @@ struct Opt {
     #[arg(
         short = 'u',
         long,
-        help = "Force epoch input to be interpreted in the given unit (seconds, millis/ms, micros/us, nanos/ns)"
+        help = "How to read inputs that are only digits: always as an epoch in this unit (seconds/s, millis/ms, micros/us, nanos/ns), or with auto, always as an epoch in a unit chosen by size"
     )]
     epoch_unit: Option<EpochUnit>,
 
@@ -47,6 +47,9 @@ struct Opt {
     )]
     outputs: Option<Vec<OutputFormat>>,
 
+    #[arg(
+        help = "The date-time to convert (default: now). Digits forming a date as YYYYMMDD or YYYYMMDDHHMMSS are read as that date; other numbers are an epoch, in a unit chosen by size"
+    )]
     input: Option<String>,
 }
 

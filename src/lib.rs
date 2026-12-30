@@ -27,6 +27,8 @@ pub enum DurationUnit {
 
 #[derive(PartialEq, Eq, Debug, Clone, Copy, ValueEnum)]
 pub enum EpochUnit {
+    /// Chosen by the size of the value.
+    Auto,
     #[value(alias = "s")]
     Seconds,
     #[value(alias = "ms")]
@@ -168,12 +170,34 @@ pub fn run(
         extra_duration_unit,
     );
 
+    // The date an all-digit input was read as, if it could also have been an epoch value.
+    let compact_date = match epoch_unit {
+        Some(_) => None,
+        None => input.and_then(|i| parsing::CompactDate::parse(i.trim())),
+    };
+
     match output_mode {
-        OutputMode::ValuePerLine => output_value_per_line(&conversion_results),
-        OutputMode::Alfred => println!("{}", crate::alfred::output_json(&conversion_results)),
+        OutputMode::ValuePerLine => {
+            // On stderr, so that scripts reading the results aren't affected.
+            if let Some(date) = compact_date {
+                let unit = unit_name(date.epoch_unit());
+                eprintln!("note: read as the date {date}; for epoch {unit}, use -u {unit}");
+            }
+            output_value_per_line(&conversion_results);
+        }
+        OutputMode::Alfred => println!(
+            "{}",
+            crate::alfred::output_json(&conversion_results, compact_date)
+        ),
     }
 
     Ok(())
+}
+
+/// The name an epoch unit has on the command line.
+pub(crate) fn unit_name(unit: EpochUnit) -> String {
+    unit.to_possible_value()
+        .map_or_else(String::new, |value| value.get_name().to_string())
 }
 
 fn output_value_per_line(conversion_results: &[ConversionResult]) {

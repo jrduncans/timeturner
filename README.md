@@ -57,6 +57,26 @@ For use in **Alfred** download the [latest release](https://github.com/jrduncans
 1209.0 days ago
 ```
 
+### Numbers
+
+An input that's only digits is read as an epoch value, in seconds, milliseconds, microseconds or nanoseconds depending on its size. The exception is digits that form a date from the years 1900 to 2100, as `YYYYMMDD` or `YYYYMMDDHHMMSS`, which are read as that date, with a note:
+
+`timeturner 20191130212340`
+
+```text
+note: read as the date 2019-11-30 21:23:40; for epoch millis, use -u millis
+2019-11-30T21:23:40.000Z
+2019-11-30T13:23:40.000-08:00
+1575149020000
+3years 3months 21days 22h 29m 35s ago
+```
+
+The note goes to stderr, so it doesn't affect scripts that read the output. In Alfred, the epoch reading is shown as an extra result instead.
+
+Use `--epoch-unit` / `-u` to always read numbers as an epoch, in `seconds`, `millis`, `micros` or `nanos`, or with `auto`, in a unit chosen by size. Other inputs aren't affected, so it's safe to use in a shell alias:
+
+`alias ttm='timeturner -u millis'`
+
 ### Timezone options
 
 Inputs without timezone information are assumed to be UTC by default. Use `--input-timezone` to treat them as a different zone:
