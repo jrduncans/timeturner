@@ -27,6 +27,8 @@ pub enum DurationUnit {
 
 #[derive(PartialEq, Eq, Debug, Clone, Copy, ValueEnum)]
 pub enum EpochUnit {
+    /// Chosen by the size of the value.
+    Auto,
     #[value(alias = "s")]
     Seconds,
     #[value(alias = "ms")]
@@ -119,24 +121,25 @@ fn try_parse_fixed_offset(s: &str) -> Option<Offset> {
         '-' => (-1i32, &s[1..]),
         _ => return None,
     };
-    let (hours, minutes) = if rest.contains(':') {
-        let mut parts = rest.splitn(2, ':');
-        let h: i32 = parts.next()?.parse().ok()?;
-        let m: i32 = parts.next()?.parse().ok()?;
-        (h, m)
-    } else if rest.len() == 4 {
-        let h: i32 = rest[..2].parse().ok()?;
-        let m: i32 = rest[2..].parse().ok()?;
-        (h, m)
-    } else {
-        return None;
+    let (hours, minutes) = match rest.split_once(':') {
+        Some(parts) => parts,
+        None if rest.len() == 4 => rest.split_at_checked(2)?,
+        None => return None,
     };
+    let hours = parse_digits(hours)?;
+    let minutes = parse_digits(minutes).filter(|&m| m < 60)?;
     let total_secs = sign * (hours * 3600 + minutes * 60);
     // jiff allows offsets up to 25:59:59; keep to less than a day, as RFC 3339 output expects.
     if total_secs.abs() >= 24 * 3600 {
         return None;
     }
     Offset::from_seconds(total_secs).ok()
+}
+
+// Reads one or two digits, without the sign that `str::parse` would allow.
+fn parse_digits(s: &str) -> Option<i32> {
+    let valid = (1..=2).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit());
+    valid.then(|| s.parse().ok())?
 }
 
 /// Takes an optional input and prints conversions to different date-time formats.
@@ -167,12 +170,34 @@ pub fn run(
         extra_duration_unit,
     );
 
+    // The date an all-digit input was read as, if it could also have been an epoch value.
+    let compact_date = match epoch_unit {
+        Some(_) => None,
+        None => input.and_then(|i| parsing::CompactDate::parse(i.trim())),
+    };
+
     match output_mode {
-        OutputMode::ValuePerLine => output_value_per_line(&conversion_results),
-        OutputMode::Alfred => println!("{}", crate::alfred::output_json(&conversion_results)),
+        OutputMode::ValuePerLine => {
+            // On stderr, so that scripts reading the results aren't affected.
+            if let Some(date) = compact_date {
+                let unit = unit_name(date.epoch_unit());
+                eprintln!("note: read as the date {date}; for epoch {unit}, use -u {unit}");
+            }
+            output_value_per_line(&conversion_results);
+        }
+        OutputMode::Alfred => println!(
+            "{}",
+            crate::alfred::output_json(&conversion_results, compact_date)
+        ),
     }
 
     Ok(())
+}
+
+/// The name an epoch unit has on the command line.
+pub(crate) fn unit_name(unit: EpochUnit) -> String {
+    unit.to_possible_value()
+        .map_or_else(String::new, |value| value.get_name().to_string())
 }
 
 fn output_value_per_line(conversion_results: &[ConversionResult]) {
@@ -244,6 +269,13 @@ mod tests {
     #[test]
     fn parse_timezone_spec_rejects_day_long_offset() {
         assert!(parse_timezone_spec("+24:00").is_err());
+    }
+
+    #[test]
+    fn parse_timezone_spec_rejects_malformed_offsets() {
+        for spec in ["+00:99", "+0099", "+05:-30", "+-5:30", "+1éx", "+05:", "+"] {
+            assert!(parse_timezone_spec(spec).is_err(), "{spec}");
+        }
     }
 
     #[test]

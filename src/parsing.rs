@@ -103,39 +103,121 @@ fn replace_comma_decimal(input: &str) -> Option<String> {
     if changed { Some(result) } else { None }
 }
 
-// Parses a signed integer string as an epoch value in the given unit.
-fn parse_epoch_with_unit(input: &str, unit: EpochUnit) -> Result<Timestamp, &'static str> {
-    let value: i64 = input
-        .parse()
-        .map_err(|_| "--epoch-unit requires a numeric epoch input")?;
-    epoch_value_to_timestamp(value, unit).ok_or("Epoch value is outside the years -9999 to 9999")
+const EPOCH_OUT_OF_RANGE: &str = "Epoch value is outside the years -9999 to 9999";
+
+fn is_integer(input: &str) -> bool {
+    let digits = input.strip_prefix(['-', '+']).unwrap_or(input);
+    !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
 }
 
-// Parses pure-(signed-)integer epoch strings, inferring the unit from the value's magnitude:
+/// An all-digit input read as a compact date, `YYYYMMDD` or `YYYYMMDDHHMMSS`, that could
+/// also have been an epoch value.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub struct CompactDate {
+    date: Date,
+    time: Option<Time>,
+}
+
+impl CompactDate {
+    // Only years 1900 to 2100 count, which keeps the epoch values this displaces to seconds in
+    // August 1970 and milliseconds in the years 2572 to 2635.
+    pub fn parse(input: &str) -> Option<Self> {
+        if !input.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let number = |range: std::ops::Range<usize>| input[range].parse::<i8>().ok();
+        let time = match input.len() {
+            8 => None,
+            14 => Some(Time::new(number(8..10)?, number(10..12)?, number(12..14)?, 0).ok()?),
+            _ => return None,
+        };
+        let year = input[..4].parse().ok()?;
+        let date = Date::new(year, number(4..6)?, number(6..8)?).ok()?;
+        (1900..=2100).contains(&year).then_some(Self { date, time })
+    }
+
+    /// The unit the same digits would have as an epoch value.
+    pub fn epoch_unit(self) -> EpochUnit {
+        match self.time {
+            None => EpochUnit::Seconds,
+            Some(_) => EpochUnit::Millis,
+        }
+    }
+
+    /// The timestamp the same digits would have as an epoch value.
+    pub fn as_epoch(self) -> Option<Timestamp> {
+        let digits = match self.time {
+            None => self.date.strftime("%Y%m%d").to_string(),
+            Some(time) => self
+                .date
+                .to_datetime(time)
+                .strftime("%Y%m%d%H%M%S")
+                .to_string(),
+        };
+        epoch_value_to_timestamp(digits.parse().ok()?, self.epoch_unit())
+    }
+
+    // As for other dates, a missing time of day comes from `now`.
+    fn to_timestamp(self, now: Timestamp, tz: Option<&TimeZoneSpec>) -> Option<Timestamp> {
+        let time = self.time.unwrap_or_else(|| {
+            let zone = tz.map_or(TimeZone::UTC, TimeZoneSpec::time_zone);
+            now.to_zoned_datetime(zone).time()
+        });
+        resolve_unzoned(self.date.to_datetime(time), tz)
+    }
+}
+
+impl std::fmt::Display for CompactDate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.time {
+            None => write!(f, "{}", self.date),
+            Some(time) => write!(f, "{} {time}", self.date),
+        }
+    }
+}
+
+// Infers an epoch value's unit from its magnitude:
 //   abs(value) < 1e11  → seconds    (covers 1970 → ~year 5138)
 //   abs(value) < 1e14  → millis     (covers 1973 → ~year 5138)
 //   abs(value) < 1e17  → micros     (covers 1973 → ~year 5138)
 //   abs(value) >= 1e17 → nanos      (covers 1973 → 2262, capped by i64::MAX)
 // Supports a leading minus sign for pre-1970 values.
-fn parse_epoch_auto(input: &str) -> Option<Timestamp> {
-    let value: i64 = input.parse().ok()?;
-    let unit = match value.unsigned_abs() {
+fn infer_epoch_unit(value: i64) -> EpochUnit {
+    match value.unsigned_abs() {
         v if v < 100_000_000_000 => EpochUnit::Seconds,
         v if v < 100_000_000_000_000 => EpochUnit::Millis,
         v if v < 100_000_000_000_000_000 => EpochUnit::Micros,
         _ => EpochUnit::Nanos,
-    };
-    epoch_value_to_timestamp(value, unit)
+    }
 }
 
 fn epoch_value_to_timestamp(value: i64, unit: EpochUnit) -> Option<Timestamp> {
     match unit {
+        EpochUnit::Auto => return epoch_value_to_timestamp(value, infer_epoch_unit(value)),
         EpochUnit::Seconds => Timestamp::from_second(value),
         EpochUnit::Millis => Timestamp::from_millisecond(value),
         EpochUnit::Micros => Timestamp::from_microsecond(value),
         EpochUnit::Nanos => Timestamp::from_nanosecond(i128::from(value)),
     }
     .ok()
+}
+
+// Parses ISO 8601's basic format, such as 20201230T153000Z, 20201230T1530+0530 or, with no
+// zone, 20201230T153000. The `T` means it can't be an epoch value.
+fn parse_iso_basic(input: &str, input_timezone: Option<&TimeZoneSpec>) -> Option<Timestamp> {
+    let (date, time) = input.split_once(['T', 't'])?;
+    if date.len() != 8 || !date.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    // jiff would ignore a zone in brackets, such as [America/New_York], giving the wrong time.
+    if time.contains('[') {
+        return None;
+    }
+    if time.contains(['Z', 'z', '+', '-']) {
+        input.parse().ok()
+    } else {
+        resolve_unzoned(input.parse().ok()?, input_timezone)
+    }
 }
 
 fn parse_with_speedate(input: &str, input_timezone: Option<&TimeZoneSpec>) -> Option<Timestamp> {
@@ -153,11 +235,22 @@ pub fn parse_input(
     input.map(str::trim).filter(|i| !i.is_empty()).map_or_else(
         || Ok(now),
         |i| {
-            if let Some(unit) = epoch_unit {
-                return parse_epoch_with_unit(i, unit);
+            if is_integer(i) {
+                if epoch_unit.is_none()
+                    && let Some(compact) = CompactDate::parse(i)
+                {
+                    return compact
+                        .to_timestamp(now, input_timezone)
+                        .ok_or("Date and time don't exist, or occur twice, in the input timezone");
+                }
+                let unit = epoch_unit.unwrap_or(EpochUnit::Auto);
+                let value = i
+                    .parse()
+                    .map_err(|_| "Number is too large to be an epoch value")?;
+                return epoch_value_to_timestamp(value, unit).ok_or(EPOCH_OUT_OF_RANGE);
             }
-            parse_epoch_auto(i)
-                .or_else(|| parse_with_speedate(i, input_timezone))
+            parse_with_speedate(i, input_timezone)
+                .or_else(|| parse_iso_basic(i, input_timezone))
                 .or_else(|| parse_custom_unzoned_format(i, input_timezone))
                 .or_else(|| {
                     replace_comma_decimal(i).and_then(|normalized| {
@@ -299,13 +392,129 @@ mod tests {
         );
     }
 
-    // Forced unit rejects non-numeric input
+    // A unit only says how to read numbers, so dates still parse
     #[test]
-    fn epoch_forced_rejects_non_numeric() {
+    fn epoch_unit_leaves_dates_alone() {
+        for unit in [EpochUnit::Millis, EpochUnit::Auto] {
+            assert_eq!(
+                parse_input(Some("2019-10-27T22:03:19.747Z"), now(), Some(unit), None),
+                expected_from_millis(1572213799747),
+            );
+        }
+    }
+
+    #[test]
+    fn epoch_unit_overrides_compact_date() {
+        for (unit, millis) in [
+            (EpochUnit::Auto, 20201230000),
+            (EpochUnit::Seconds, 20201230000),
+            (EpochUnit::Millis, 20201230),
+        ] {
+            assert_eq!(
+                parse_input(Some("20201230"), now(), Some(unit), None),
+                expected_from_millis(millis),
+            );
+        }
+    }
+
+    #[test]
+    fn compact_date_matches_dashed_date() {
+        assert_eq!(parse("20201230"), parse("2020-12-30"));
+        let tokyo = crate::parse_timezone_spec("Asia/Tokyo").unwrap();
         assert_eq!(
-            parse_input(Some("2020-01-01"), now(), Some(EpochUnit::Millis), None),
-            Err("--epoch-unit requires a numeric epoch input"),
+            parse_input(Some("20201230"), now(), None, Some(&tokyo)),
+            parse_input(Some("2020-12-30"), now(), None, Some(&tokyo)),
         );
+    }
+
+    #[test]
+    fn compact_date_time() {
+        assert_eq!(parse("20201230153000"), parse("2020-12-30T15:30:00Z"));
+    }
+
+    #[test]
+    fn iso_basic_format() {
+        for (basic, extended) in [
+            ("20201230T153000Z", "2020-12-30T15:30:00Z"),
+            ("20201230T153000", "2020-12-30T15:30:00Z"),
+            ("20201230T153000.123Z", "2020-12-30T15:30:00.123Z"),
+            ("20201230T153000,123Z", "2020-12-30T15:30:00.123Z"),
+            ("20201230T1530Z", "2020-12-30T15:30:00Z"),
+            ("20201230T153000-0800", "2020-12-30T15:30:00-08:00"),
+            ("20201230T153000+05:30", "2020-12-30T15:30:00+05:30"),
+            ("20201230T153000+05", "2020-12-30T15:30:00+05:00"),
+            ("18500102T030405Z", "1850-01-02T03:04:05Z"),
+        ] {
+            let expected = parse(extended);
+            assert!(expected.is_ok(), "{extended}");
+            assert_eq!(parse(basic), expected, "{basic}");
+        }
+    }
+
+    #[test]
+    fn iso_basic_format_uses_input_timezone_without_a_zone() {
+        let tokyo = crate::parse_timezone_spec("Asia/Tokyo").unwrap();
+        let parse = |input| parse_input(Some(input), now(), None, Some(&tokyo));
+        assert_eq!(parse("20201230T153000"), parse("2020-12-30T06:30:00Z"));
+        assert_eq!(parse("20201230T153000Z"), parse("2020-12-30T15:30:00Z"));
+    }
+
+    #[test]
+    fn iso_basic_format_rejects_invalid_dates() {
+        for input in [
+            "20201330T153000Z",
+            "20201230T253000Z",
+            "20201230T",
+            "2020123T153000Z",
+            "20201230T153000[America/New_York]",
+            "20201230T153000Z[UTC]",
+        ] {
+            assert!(parse(input).is_err(), "{input}");
+        }
+    }
+
+    #[test]
+    fn compact_date_year_limits() {
+        assert_eq!(parse("19000101"), parse("1900-01-01"));
+        assert_eq!(parse("21001231"), parse("2100-12-31"));
+    }
+
+    // Skipped, then repeated, when the clocks change
+    #[test]
+    fn compact_date_in_dst_gap_or_fold() {
+        let new_york = crate::parse_timezone_spec("America/New_York").unwrap();
+        for input in ["20200308023000", "20201101013000"] {
+            assert_eq!(
+                parse_input(Some(input), now(), None, Some(&new_york)),
+                Err("Date and time don't exist, or occur twice, in the input timezone"),
+            );
+        }
+    }
+
+    #[test]
+    fn epoch_too_large() {
+        assert_eq!(
+            parse("9223372036854775808"),
+            Err("Number is too large to be an epoch value"),
+        );
+    }
+
+    // Not a real date, outside 1900 to 2100, signed, or another length: still an epoch value
+    #[test]
+    fn other_digits_stay_epoch() {
+        for (input, millis) in [
+            ("20201330", 20201330000),
+            ("18991231", 18991231000),
+            ("21010101", 21010101000),
+            ("-20201230", -20201230000),
+            ("+20201230", 20201230000),
+            ("19000229", 19000229000),
+            ("2020", 2020000),
+            ("202012301530", 202012301530),
+            ("20201230250000", 20201230250000),
+        ] {
+            assert_eq!(parse(input), expected_from_millis(millis), "{input}");
+        }
     }
 
     #[test]
