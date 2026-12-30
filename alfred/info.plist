@@ -80,12 +80,8 @@
 				<string>parsing</string>
 				<key>script</key>
 				<string>xattr -d com.apple.quarantine ./timeturner 2&gt;/dev/null
-# The options from this keyword's line in the aliases setting, such as "ttm = -u millis"
-options=$(awk -v keyword="$alfred_workflow_keyword" -F ' *= *' '
-  { name = $1; gsub(/[ \t]/, "", name) }
-  name == keyword { sub(/^[^=]*=/, ""); print }' &lt;&lt;&lt;"$aliases")
-# $options is split into words on purpose
-./timeturner --alfred $options -- "$1"
+# Also reads the aliases setting and the typed keyword, from the environment
+./timeturner --alfred -- "$1"
 </string>
 				<key>scriptargtype</key>
 				<integer>1</integer>

@@ -44,3 +44,27 @@ fn alfred_shows_the_epoch_reading_only_when_ambiguous() {
         assert!(!timeturner(args).0.contains("Read as epoch"), "{args:?}");
     }
 }
+
+#[test]
+fn the_last_of_a_repeated_option_wins() {
+    let (stdout, _) = timeturner(&["-u", "ms", "-o", "utc", "-u", "s", "-o", "millis", "5"]);
+    assert_eq!(stdout, "5000\n");
+}
+
+#[test]
+fn negative_epoch() {
+    assert_eq!(timeturner(&["-o", "millis", "-1"]).0, "-1000\n");
+}
+
+// Alfred passes the typed keyword and the workflow's settings as environment variables.
+#[test]
+fn alfred_applies_the_keywords_alias() {
+    let output = Command::new(env!("CARGO_BIN_EXE_timeturner"))
+        .args(["--alfred", "--", "5"])
+        .env("alfred_workflow_keyword", "ttm")
+        .env("aliases", "ttm = -u millis -o seconds,millis")
+        .output()
+        .expect("timeturner runs");
+    let stdout = String::from_utf8(output.stdout).expect("output is UTF-8");
+    assert!(stdout.contains(r#""title":"5""#), "{stdout}");
+}

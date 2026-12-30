@@ -27,17 +27,29 @@ struct Alfred {
     items: Vec<Item>,
 }
 
-/// Answers `timeturner --alfred [options] -- <query>`, where the query is everything typed in
-/// Alfred and its options win over the ones before the `--`. Errors become rows too, since
-/// Alfred shows nothing else.
-pub fn respond(args: &[OsString]) -> String {
+/// The options for a keyword in the workflow's Aliases setting, which has lines such as
+/// `ttm = -u millis`.
+pub fn alias_options(aliases: &str, keyword: &str) -> Vec<String> {
+    aliases
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .filter(|(name, _)| !keyword.is_empty() && name.trim().eq_ignore_ascii_case(keyword))
+        .flat_map(|(_, options)| options.split_whitespace())
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// Answers `timeturner --alfred -- <query>`, where the query is everything typed in Alfred. Its
+/// options win over the alias's. Errors become rows too, since Alfred shows nothing else.
+pub fn respond(args: &[OsString], alias_options: &[String]) -> String {
     let args: Vec<String> = args
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     let (base, query) = split_args(&args);
+    let base = [base, alias_options].concat();
     let items = match parse_query(&query) {
-        Query::Complete { date, options } => convert(base, options, date, &query),
+        Query::Complete { date, options } => convert(&base, options, date, &query),
         Query::Incomplete(suggestions) => suggestions.into_iter().map(suggestion_item).collect(),
         Query::Invalid(message) => vec![error_item(message)],
     };
@@ -136,7 +148,7 @@ mod tests {
 
     fn rows(args: &[&str]) -> Vec<Value> {
         let args: Vec<OsString> = args.iter().map(Into::into).collect();
-        let json: Value = serde_json::from_str(&respond(&args)).unwrap();
+        let json: Value = serde_json::from_str(&respond(&args, &[])).unwrap();
         json["items"].as_array().unwrap().clone()
     }
 
@@ -154,6 +166,25 @@ mod tests {
         ]);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["title"], "5000");
+    }
+
+    const ALIASES: &str =
+        "ttm = -u millis\r\n\n tt=-o utc -d days\r\ntt\nt t = -o nanos\n= -o nanos";
+
+    #[test]
+    fn alias_options_for_the_typed_keyword() {
+        assert_eq!(alias_options(ALIASES, "ttm"), ["-u", "millis"]);
+        assert_eq!(alias_options(ALIASES, "tt"), ["-o", "utc", "-d", "days"]);
+        for keyword in ["timeturner", "t", ""] {
+            assert!(alias_options(ALIASES, keyword).is_empty(), "{keyword}");
+        }
+    }
+
+    #[test]
+    fn typed_options_win_over_an_alias() {
+        let args = ["timeturner", "--alfred", "--", "20201230 -u s"].map(OsString::from);
+        let json = respond(&args, &alias_options(ALIASES, "ttm"));
+        assert!(json.contains("1970-08-22T19:27:10.000Z"), "{json}");
     }
 
     #[test]

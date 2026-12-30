@@ -55,9 +55,9 @@ CLI args → cli.rs::run()
 - `parsing.rs` — Accepts 10+ input formats (RFC3339, epoch millis, natural language, etc.); uses `speedate` plus jiff `strtime` formats for edge cases (commas, UTC suffixes)
 - `fallback.rs` — The last parser tried: dateparser's looser formats (US dates, month names, zone abbreviations), ported to jiff. Inputs missing a date, time or year take it from now
 - `converting.rs` — Generates multiple output formats from a single `jiff::Timestamp`: RFC3339 UTC, RFC3339 local, epoch milliseconds, human-readable duration, and optional specific duration units
-- `alfred.rs` — Answers `--alfred [options] -- <query>` with Alfred workflow JSON; errors become rows, since Alfred shows nothing else
+- `alfred.rs` — Applies the typed keyword's alias, and answers `--alfred -- <query>` with Alfred workflow JSON; errors become rows, since Alfred shows nothing else
 - `completing.rs` — Splits an Alfred query into a date and options, and suggests completions from the `clap` definitions
-- `alfred/info.plist` — The Alfred workflow; its script turns the typed keyword's alias into options before the `--`
+- `alfred/info.plist` — The Alfred workflow; its settings reach `alfred.rs` as environment variables, including the keyword aliases
 
 The `--duration-unit` flag (`-d`) changes how the human-readable duration is expressed (seconds, minutes, hours, days, weeks, or fortnights). Without it, `converting.rs` uses `humantime` to auto-format.
 

@@ -24,14 +24,13 @@ pub struct Opt {
     #[arg(short, long)]
     pub duration_unit: Option<DurationUnit>,
 
-    /// How to read inputs that are only digits: always as an epoch in this unit, or with "auto",
-    /// always as an epoch in a unit chosen by size
+    /// How to read inputs that are only digits: always as an epoch in this unit (seconds/s,
+    /// millis/ms, micros/us, nanos/ns), or with auto, always as an epoch in a unit chosen by size
     #[arg(short = 'u', long)]
     pub epoch_unit: Option<EpochUnit>,
 
-    /// Timezone to assume for inputs lacking explicit zone info (IANA name or fixed offset, e.g.
-    /// `America/New_York`, -05:00)
     #[arg(
+        help = "Timezone to assume for inputs lacking explicit zone info (IANA name or fixed offset, e.g. America/New_York, -05:00)",
         long,
         allow_hyphen_values = true,
         value_parser = crate::parse_timezone_spec,
@@ -99,7 +98,14 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
         .take_while(|arg| *arg != "--")
         .any(|arg| arg == "--alfred");
     if is_alfred {
-        println!("{}", crate::alfred::respond(&args));
+        // The workflow's script passes these on from Alfred: the keyword that was typed, and the
+        // Aliases setting.
+        let variable = |name| std::env::var(name).unwrap_or_default();
+        let options = crate::alfred::alias_options(
+            &variable("aliases"),
+            &variable("alfred_workflow_keyword"),
+        );
+        println!("{}", crate::alfred::respond(&args, &options));
         return ExitCode::SUCCESS;
     }
 

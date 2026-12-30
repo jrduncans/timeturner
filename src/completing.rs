@@ -162,7 +162,12 @@ fn suggest_values(arg: &Arg, before: &str, typed: &str) -> Vec<Suggestion> {
     let possible = arg.get_possible_values();
     // In a list, only the part after the last comma is being typed.
     let (done, typed) = match typed.rfind(',') {
-        Some(comma) if is_list(arg) => typed.split_at(comma + 1),
+        Some(comma) if is_list(arg) => {
+            if !is_valid(arg, &typed[..comma]) {
+                return Vec::new();
+            }
+            typed.split_at(comma + 1)
+        }
         _ => ("", typed),
     };
     let values = if possible.is_empty() {
@@ -170,8 +175,12 @@ fn suggest_values(arg: &Arg, before: &str, typed: &str) -> Vec<Suggestion> {
     } else {
         possible
             .iter()
+            .filter(|value| {
+                value
+                    .get_name_and_aliases()
+                    .any(|name| name.starts_with(typed))
+            })
             .map(|value| value.get_name().to_string())
-            .filter(|name| name.starts_with(typed))
             .collect()
     };
     values
@@ -200,6 +209,10 @@ fn matching_timezones(typed: &str) -> Vec<String> {
     }
     let simplify = |s: &str| s.to_ascii_lowercase().replace(['_', '-', ' '], "");
     let typed = simplify(typed);
+    // Such as the start of an offset, "-05:00".
+    if typed.is_empty() {
+        return Vec::new();
+    }
     let mut matches: Vec<(bool, String)> = jiff::tz::db()
         .available()
         .map(|name| name.to_string())
@@ -298,6 +311,32 @@ mod tests {
             suggested("1 --output-timezone")[0],
             "1 --output-timezone America/Los_Angeles "
         );
+    }
+
+    #[test]
+    fn suggests_values_by_alias() {
+        assert_eq!(suggested("1 -u u"), ["1 -u micros "]);
+    }
+
+    // Suggesting only the last item would leave the list invalid, and suggest it again
+    #[test]
+    fn rejects_lists_with_an_invalid_earlier_item() {
+        for query in [
+            "1 -o bogus,z",
+            "1 -o bogus,zoned",
+            "1 -o ,utc",
+            "1 -o utc,,zoned",
+        ] {
+            assert!(matches!(parse_query(query), Query::Invalid(_)), "{query}");
+        }
+    }
+
+    #[test]
+    fn suggests_no_timezones_for_punctuation() {
+        assert!(matches!(
+            parse_query("1 --output-timezone -"),
+            Query::Invalid(_)
+        ));
     }
 
     #[test]
