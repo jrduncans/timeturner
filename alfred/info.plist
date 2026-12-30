@@ -109,7 +109,11 @@ options=$(awk -v keyword="$alfred_workflow_keyword" -F ' *= *' '
 		</dict>
 	</array>
 	<key>readme</key>
-	<string>Convert date time formats such as epoch millis or RFC3339</string>
+	<string>Convert date time formats such as epoch millis or RFC3339.
+
+Type `tt` and a date-time. Type `-` after it to see the options.
+
+To give options their own keyword, add the keyword to Keywords, and a line such as `ttm = -u millis` to Aliases.</string>
 	<key>uidata</key>
 	<dict>
 		<key>158B10E9-8D78-48B0-B107-3FB1740BA235</key>

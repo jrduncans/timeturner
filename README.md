@@ -75,7 +75,7 @@ The standard compact form with a `T`, such as `20191130T212340Z`, is always read
 
 The note goes to stderr, so it doesn't affect scripts that read the output. In Alfred, choose the extra last result to switch to the epoch reading.
 
-Use `--epoch-unit` / `-u` to always read numbers as an epoch, in `seconds`, `millis`, `micros` or `nanos`, or with `auto`, in a unit chosen by size. Other inputs aren't affected, so it's safe to use in a shell alias:
+Use `--epoch-unit` / `-u` to always read numbers as an epoch, in `seconds`, `millis`, `micros` or `nanos`, or with `auto`, in a unit chosen by size. Other inputs aren't affected, so it's safe to use in a shell alias. An option given again after the alias wins over the alias's:
 
 `alias ttm='timeturner -u millis'`
 
@@ -139,3 +139,27 @@ Default: `utc,zoned,millis,duration`
 ## Alfred Usage
 
 ![Alfred Timeturner Screenshot](AlfredTimeturnerScreenshot.png "Alfred Timeturner Screenshot")
+
+Type `tt` or `timeturner`, then the date-time to convert, or nothing for the current time. Press Return on a result to paste it.
+
+### Options
+
+The command line's options work in Alfred too, before or after the date-time, which needs no quotes:
+
+`tt 2019-11-30 16:23:40 --input-timezone America/New_York -d days`
+
+Type `-` to list the options. Choosing one fills it in, then lists its values. For a timezone, type part of a city's name, such as `york`.
+
+### Aliases
+
+To use the same options often, give them their own keyword. In the workflow's settings (**Configure Workflow…** in Alfred's preferences), add the keyword to **Keywords**, and a line with its options to **Aliases**:
+
+```text
+Keywords   timeturner||tt||ttm
+
+Aliases    ttm = -u millis
+```
+
+`ttm 20201230` then always reads the number as epoch milliseconds, like the shell's `alias ttm='timeturner -u millis'`. An alias for `tt` itself, such as `tt = -d days`, sets its default options. Options you type win over an alias's.
+
+If you go back and edit only the keyword, Alfred keeps showing the old results until you also change the text after it.
