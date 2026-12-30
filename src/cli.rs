@@ -32,7 +32,6 @@ pub struct Opt {
     /// Timezone to assume for inputs lacking explicit zone info (IANA name or fixed offset, e.g.
     /// `America/New_York`, -05:00)
     #[arg(
-        short = 'f',
         long,
         allow_hyphen_values = true,
         value_parser = crate::parse_timezone_spec,
@@ -42,7 +41,6 @@ pub struct Opt {
     /// Timezone used for the zoned RFC3339 output (defaults to system local; IANA name or fixed
     /// offset)
     #[arg(
-        short = 't',
         long,
         allow_hyphen_values = true,
         value_parser = crate::parse_timezone_spec,

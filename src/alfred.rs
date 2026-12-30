@@ -165,10 +165,10 @@ mod tests {
 
     #[test]
     fn ambiguous_date_offers_epoch() {
-        let rows = rows(&["timeturner", "--alfred", "--", "20201230 -t UTC"]);
-        assert_eq!(rows.len(), 5);
-        assert_eq!(rows[4]["autocomplete"], "20201230 -t UTC -u seconds");
-        assert_eq!(rows[4]["valid"], false);
+        let rows = rows(&["timeturner", "--alfred", "--", "20201230 -d days"]);
+        assert_eq!(rows.len(), 6);
+        assert_eq!(rows[5]["autocomplete"], "20201230 -d days -u seconds");
+        assert_eq!(rows[5]["valid"], false);
     }
 
     #[test]

@@ -39,7 +39,7 @@ pub enum Query {
     Invalid(String),
 }
 
-/// Reads a query such as `2019-11-30 16:23:40 -f America/New_York`. A word starting with `-` and
+/// Reads a query such as `2019-11-30 16:23:40 -d days`. A word starting with `-` and
 /// a letter begins an option, so dates need no quotes and may contain offsets like `-0800`.
 pub fn parse_query(query: &str) -> Query {
     let command = Opt::command();
@@ -145,11 +145,14 @@ fn suggest_options(args: &[&Arg], before: &str, typed: &str) -> Vec<Suggestion> 
     args.iter()
         .filter_map(|arg| {
             let long = format!("--{}", arg.get_long()?);
-            let short = format!("-{}", arg.get_short()?);
+            let short = arg.get_short().map(|short| format!("-{short}"));
             (typed == "-" || long.starts_with(typed)).then(|| Suggestion {
-                title: format!("{short}  {long}"),
+                title: match &short {
+                    Some(short) => format!("{short}  {long}"),
+                    None => long.clone(),
+                },
                 subtitle: arg.get_help().map_or_default(ToString::to_string),
-                query: format!("{before}{short} "),
+                query: format!("{before}{} ", short.unwrap_or(long)),
             })
         })
         .collect()
@@ -240,7 +243,7 @@ mod tests {
     #[test]
     fn options_before_and_after_the_date() {
         assert_eq!(
-            parse_query("-f -05:00 2019-11-30 16:23:40 -d days --epoch-unit=ms"),
+            parse_query("--input-timezone -05:00 2019-11-30 16:23:40 -d days --epoch-unit=ms"),
             complete(
                 "2019-11-30 16:23:40",
                 &[
@@ -256,13 +259,19 @@ mod tests {
     fn suggests_every_option() {
         assert_eq!(
             suggested("1 -"),
-            ["1 -d ", "1 -u ", "1 -f ", "1 -t ", "1 -o "],
+            [
+                "1 -d ",
+                "1 -u ",
+                "1 --input-timezone ",
+                "1 --output-timezone ",
+                "1 -o "
+            ],
         );
     }
 
     #[test]
     fn suggests_long_options() {
-        assert_eq!(suggested("1 --out"), ["1 -t ", "1 -o "]);
+        assert_eq!(suggested("1 --out"), ["1 --output-timezone ", "1 -o "]);
     }
 
     #[test]
@@ -277,14 +286,23 @@ mod tests {
 
     #[test]
     fn suggests_timezones_by_city() {
-        assert_eq!(suggested("1 -f newyo")[0], "1 -f America/New_York ");
-        assert_eq!(suggested("1 -t tok")[0], "1 -t Asia/Tokyo ");
-        assert_eq!(suggested("1 -t")[0], "1 -t America/Los_Angeles ");
+        assert_eq!(
+            suggested("1 --input-timezone newyo")[0],
+            "1 --input-timezone America/New_York "
+        );
+        assert_eq!(
+            suggested("1 --output-timezone tok")[0],
+            "1 --output-timezone Asia/Tokyo "
+        );
+        assert_eq!(
+            suggested("1 --output-timezone")[0],
+            "1 --output-timezone America/Los_Angeles "
+        );
     }
 
     #[test]
     fn rejects_unknown_options_and_values() {
-        for query in ["1 -x", "1 -u nope", "1 -u mi 2", "1 -h"] {
+        for query in ["1 -x", "1 -t UTC", "1 -u nope", "1 -u mi 2", "1 -h"] {
             assert!(matches!(parse_query(query), Query::Invalid(_)), "{query}");
         }
     }
