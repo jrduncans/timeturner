@@ -209,6 +209,10 @@ fn parse_iso_basic(input: &str, input_timezone: Option<&TimeZoneSpec>) -> Option
     if date.len() != 8 || !date.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
+    // jiff would ignore a zone in brackets, such as [America/New_York], giving the wrong time.
+    if time.contains('[') {
+        return None;
+    }
     if time.contains(['Z', 'z', '+', '-']) {
         input.parse().ok()
     } else {
@@ -240,11 +244,10 @@ pub fn parse_input(
                         .ok_or("Date and time don't exist, or occur twice, in the input timezone");
                 }
                 let unit = epoch_unit.unwrap_or(EpochUnit::Auto);
-                return i
+                let value = i
                     .parse()
-                    .ok()
-                    .and_then(|value| epoch_value_to_timestamp(value, unit))
-                    .ok_or(EPOCH_OUT_OF_RANGE);
+                    .map_err(|_| "Number is too large to be an epoch value")?;
+                return epoch_value_to_timestamp(value, unit).ok_or(EPOCH_OUT_OF_RANGE);
             }
             parse_with_speedate(i, input_timezone)
                 .or_else(|| parse_iso_basic(i, input_timezone))
@@ -463,9 +466,37 @@ mod tests {
             "20201230T253000Z",
             "20201230T",
             "2020123T153000Z",
+            "20201230T153000[America/New_York]",
+            "20201230T153000Z[UTC]",
         ] {
             assert!(parse(input).is_err(), "{input}");
         }
+    }
+
+    #[test]
+    fn compact_date_year_limits() {
+        assert_eq!(parse("19000101"), parse("1900-01-01"));
+        assert_eq!(parse("21001231"), parse("2100-12-31"));
+    }
+
+    // Skipped, then repeated, when the clocks change
+    #[test]
+    fn compact_date_in_dst_gap_or_fold() {
+        let new_york = crate::parse_timezone_spec("America/New_York").unwrap();
+        for input in ["20200308023000", "20201101013000"] {
+            assert_eq!(
+                parse_input(Some(input), now(), None, Some(&new_york)),
+                Err("Date and time don't exist, or occur twice, in the input timezone"),
+            );
+        }
+    }
+
+    #[test]
+    fn epoch_too_large() {
+        assert_eq!(
+            parse("9223372036854775808"),
+            Err("Number is too large to be an epoch value"),
+        );
     }
 
     // Not a real date, outside 1900 to 2100, signed, or another length: still an epoch value
@@ -476,6 +507,8 @@ mod tests {
             ("18991231", 18991231000),
             ("21010101", 21010101000),
             ("-20201230", -20201230000),
+            ("+20201230", 20201230000),
+            ("19000229", 19000229000),
             ("2020", 2020000),
             ("202012301530", 202012301530),
             ("20201230250000", 20201230250000),
