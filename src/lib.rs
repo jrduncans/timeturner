@@ -119,24 +119,25 @@ fn try_parse_fixed_offset(s: &str) -> Option<Offset> {
         '-' => (-1i32, &s[1..]),
         _ => return None,
     };
-    let (hours, minutes) = if rest.contains(':') {
-        let mut parts = rest.splitn(2, ':');
-        let h: i32 = parts.next()?.parse().ok()?;
-        let m: i32 = parts.next()?.parse().ok()?;
-        (h, m)
-    } else if rest.len() == 4 {
-        let h: i32 = rest[..2].parse().ok()?;
-        let m: i32 = rest[2..].parse().ok()?;
-        (h, m)
-    } else {
-        return None;
+    let (hours, minutes) = match rest.split_once(':') {
+        Some(parts) => parts,
+        None if rest.len() == 4 => rest.split_at_checked(2)?,
+        None => return None,
     };
+    let hours = parse_digits(hours)?;
+    let minutes = parse_digits(minutes).filter(|&m| m < 60)?;
     let total_secs = sign * (hours * 3600 + minutes * 60);
     // jiff allows offsets up to 25:59:59; keep to less than a day, as RFC 3339 output expects.
     if total_secs.abs() >= 24 * 3600 {
         return None;
     }
     Offset::from_seconds(total_secs).ok()
+}
+
+// Reads one or two digits, without the sign that `str::parse` would allow.
+fn parse_digits(s: &str) -> Option<i32> {
+    let valid = (1..=2).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit());
+    valid.then(|| s.parse().ok())?
 }
 
 /// Takes an optional input and prints conversions to different date-time formats.
@@ -244,6 +245,13 @@ mod tests {
     #[test]
     fn parse_timezone_spec_rejects_day_long_offset() {
         assert!(parse_timezone_spec("+24:00").is_err());
+    }
+
+    #[test]
+    fn parse_timezone_spec_rejects_malformed_offsets() {
+        for spec in ["+00:99", "+0099", "+05:-30", "+-5:30", "+1éx", "+05:", "+"] {
+            assert!(parse_timezone_spec(spec).is_err(), "{spec}");
+        }
     }
 
     #[test]
