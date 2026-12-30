@@ -1,72 +1,132 @@
 use super::OutputFormat;
+use super::cli::{Opt, unit_name};
+use super::completing::{Query, Suggestion, parse_query};
 use super::converting::ConversionResult;
-use super::parsing::CompactDate;
-use super::{format_rfc3339_millis, unit_name};
-use jiff::tz::TimeZone;
+use clap::Parser;
 use serde::Serialize;
+use std::ffi::OsString;
 
-#[derive(Serialize)]
+#[derive(Serialize, Default)]
 struct Item {
-    // Alfred may move rows that have a uid up the list as they're used.
     #[serde(skip_serializing_if = "Option::is_none")]
     uid: Option<String>,
     title: String,
     subtitle: String,
-    arg: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    arg: Option<String>,
+    // With `valid` false, choosing the row types this into Alfred instead of pasting.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    autocomplete: Option<String>,
+    valid: bool,
 }
 
 #[derive(Serialize)]
 struct Alfred {
+    // Keeps rows in our order, rather than by how often each is used.
+    skipknowledge: bool,
     items: Vec<Item>,
 }
 
-/// `compact_date` is the date an ambiguous input was read as. Its reading as an epoch value is
-/// added as the last row.
-pub fn output_json(
-    conversion_results: &[ConversionResult],
-    compact_date: Option<CompactDate>,
-) -> String {
-    let mut items: Vec<_> = conversion_results
+/// Answers `timeturner --alfred [options] -- <query>`, where the query is everything typed in
+/// Alfred and its options win over the ones before the `--`. Errors become rows too, since
+/// Alfred shows nothing else.
+pub fn respond(args: &[OsString]) -> String {
+    let args: Vec<String> = args
         .iter()
-        .map(|conversion_result| Item {
-            uid: Some(match &conversion_result.format {
-                OutputFormat::Utc => String::from("utc"),
-                OutputFormat::Zoned => String::from("zoned"),
-                OutputFormat::Seconds => String::from("seconds"),
-                OutputFormat::Millis => String::from("millis"),
-                OutputFormat::Nanos => String::from("nanos"),
-                OutputFormat::Duration => String::from("duration"),
-                OutputFormat::DurationSinceUnits(duration_unit) => {
-                    format!("duration_since_{duration_unit:?}").to_lowercase()
-                }
-            }),
-            title: conversion_result.converted_text.clone(),
-            subtitle: match &conversion_result.format {
-                OutputFormat::Utc => String::from("RFC3339 - UTC"),
-                OutputFormat::Zoned => String::from("RFC3339 - Zoned"),
-                OutputFormat::Seconds => String::from("Epoch Seconds"),
-                OutputFormat::Millis => String::from("Epoch Millis"),
-                OutputFormat::Nanos => String::from("Epoch Nanoseconds"),
-                OutputFormat::Duration => String::from("Duration"),
-                OutputFormat::DurationSinceUnits(duration_unit) => {
-                    format!("Duration {duration_unit:?}")
-                }
-            },
-            arg: conversion_result.converted_text.clone(),
-        })
+        .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
+    let (base, query) = split_args(&args);
+    let items = match parse_query(&query) {
+        Query::Complete { date, options } => convert(base, options, date, &query),
+        Query::Incomplete(suggestions) => suggestions.into_iter().map(suggestion_item).collect(),
+        Query::Invalid(message) => vec![error_item(message)],
+    };
+    serde_json::to_string(&Alfred {
+        skipknowledge: true,
+        items,
+    })
+    .expect("rows are valid JSON")
+}
 
-    if let Some((date, epoch)) = compact_date.and_then(|date| Some((date, date.as_epoch()?))) {
-        let text = format_rfc3339_millis(epoch, &TimeZone::UTC);
+// Without a `--`, as in workflows before 3.0, the query is whatever follows `--alfred`.
+fn split_args(args: &[String]) -> (&[String], String) {
+    let (end, start) = if let Some(i) = args.iter().position(|arg| arg == "--") {
+        (i, i + 1)
+    } else {
+        let flag = args.iter().position(|arg| arg == "--alfred").unwrap_or(0);
+        (flag + 1, flag + 1)
+    };
+    (&args[..end], args[start..].join(" "))
+}
+
+fn convert(base: &[String], options: Vec<String>, date: String, query: &str) -> Vec<Item> {
+    let args = base
+        .iter()
+        .cloned()
+        .chain(options)
+        .chain([String::from("--"), date]);
+    let opt = match Opt::try_parse_from(args) {
+        Ok(opt) => opt,
+        Err(err) => {
+            let message = err.to_string();
+            let first_line = message.lines().next().unwrap_or_default();
+            return vec![error_item(first_line.trim_start_matches("error: ").into())];
+        }
+    };
+    let mut items: Vec<Item> = match opt.convert() {
+        Ok(results) => results.iter().map(result_item).collect(),
+        Err(message) => return vec![error_item(message.into())],
+    };
+    if let Some(compact) = opt.ambiguous_date() {
+        let unit = unit_name(compact.epoch_unit());
         items.push(Item {
-            uid: None,
-            title: text.clone(),
-            subtitle: format!("If read as epoch {}", unit_name(date.epoch_unit())),
-            arg: text,
+            title: format!("Read as epoch {unit} instead"),
+            subtitle: format!("Now read as the date {compact}. To switch, add -u {unit}"),
+            autocomplete: Some(format!("{} -u {unit}", query.trim_end())),
+            ..Item::default()
         });
     }
+    items
+}
 
-    serde_json::to_string(&Alfred { items }).unwrap()
+fn suggestion_item(suggestion: Suggestion) -> Item {
+    Item {
+        title: suggestion.title,
+        subtitle: suggestion.subtitle,
+        autocomplete: Some(suggestion.query),
+        ..Item::default()
+    }
+}
+
+fn error_item(message: String) -> Item {
+    Item {
+        title: message,
+        subtitle: String::from("Type - to see the options"),
+        ..Item::default()
+    }
+}
+
+fn result_item(result: &ConversionResult) -> Item {
+    let (uid, subtitle) = match &result.format {
+        OutputFormat::Utc => ("utc".into(), "RFC3339 - UTC".into()),
+        OutputFormat::Zoned => ("zoned".into(), "RFC3339 - Zoned".into()),
+        OutputFormat::Seconds => ("seconds".into(), "Epoch Seconds".into()),
+        OutputFormat::Millis => ("millis".into(), "Epoch Millis".into()),
+        OutputFormat::Nanos => ("nanos".into(), "Epoch Nanoseconds".into()),
+        OutputFormat::Duration => ("duration".into(), "Duration".into()),
+        OutputFormat::DurationSinceUnits(unit) => (
+            format!("duration_since_{unit:?}").to_lowercase(),
+            format!("Duration {unit:?}"),
+        ),
+    };
+    Item {
+        uid: Some(uid),
+        title: result.converted_text.clone(),
+        subtitle,
+        arg: Some(result.converted_text.clone()),
+        autocomplete: None,
+        valid: true,
+    }
 }
 
 #[cfg(test)]
@@ -74,42 +134,59 @@ mod tests {
     use super::*;
     use serde_json::Value;
 
-    fn rows(input: &str) -> Vec<Value> {
-        let results = [ConversionResult {
-            converted_text: String::from("text"),
-            format: OutputFormat::Utc,
-        }];
-        let json = output_json(&results, CompactDate::parse(input));
-        let json: Value = serde_json::from_str(&json).unwrap();
+    fn rows(args: &[&str]) -> Vec<Value> {
+        let args: Vec<OsString> = args.iter().map(Into::into).collect();
+        let json: Value = serde_json::from_str(&respond(&args)).unwrap();
         json["items"].as_array().unwrap().clone()
     }
 
     #[test]
-    fn compact_date_adds_its_epoch_reading() {
-        for (input, title, subtitle) in [
-            (
-                "20201230",
-                "1970-08-22T19:27:10.000Z",
-                "If read as epoch seconds",
-            ),
-            (
-                "20201230153000",
-                "2610-02-25T12:49:13.000Z",
-                "If read as epoch millis",
-            ),
-        ] {
-            let rows = rows(input);
-            assert_eq!(rows.len(), 2);
-            assert_eq!(rows[0]["uid"], "utc");
-            assert_eq!(rows[1]["title"], title);
-            assert_eq!(rows[1]["arg"], title);
-            assert_eq!(rows[1]["subtitle"], subtitle);
-            assert!(rows[1].get("uid").is_none());
-        }
+    fn typed_options_win_over_configured_ones() {
+        let rows = rows(&[
+            "timeturner",
+            "--alfred",
+            "-u",
+            "millis",
+            "-o",
+            "utc",
+            "--",
+            "5 -u s -o millis",
+        ]);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["title"], "5000");
     }
 
     #[test]
-    fn epoch_adds_no_row() {
-        assert_eq!(rows("1575149020890").len(), 1);
+    fn old_workflow_arguments() {
+        let rows = rows(&["timeturner", "--alfred", "2019-11-30 16:23:40"]);
+        assert_eq!(rows[0]["title"], "2019-11-30T16:23:40.000Z");
+        assert_eq!(rows.len(), 4);
+    }
+
+    #[test]
+    fn ambiguous_date_offers_epoch() {
+        let rows = rows(&["timeturner", "--alfred", "--", "20201230 -t UTC"]);
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[4]["autocomplete"], "20201230 -t UTC -u seconds");
+        assert_eq!(rows[4]["valid"], false);
+    }
+
+    #[test]
+    fn configured_unit_settles_the_ambiguity() {
+        let rows = rows(&["timeturner", "--alfred", "-u", "millis", "--", "20201230"]);
+        assert_eq!(rows[0]["title"], "1970-01-01T05:36:41.230Z");
+        assert_eq!(rows.len(), 4);
+    }
+
+    #[test]
+    fn errors_become_rows() {
+        for args in [
+            &["timeturner", "--alfred", "--", "nonsense"][..],
+            &["timeturner", "--alfred", "-u", "bad", "--", "1"],
+        ] {
+            let rows = rows(args);
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0]["valid"], false);
+        }
     }
 }

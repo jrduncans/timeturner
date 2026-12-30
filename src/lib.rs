@@ -1,18 +1,16 @@
-use crate::converting::ConversionResult;
 use clap::ValueEnum;
 use jiff::Timestamp;
 use jiff::civil::DateTime;
 use jiff::tz::{Offset, TimeZone};
 
 mod alfred;
+mod cli;
+mod completing;
 mod converting;
 mod fallback;
 mod parsing;
 
-pub enum OutputMode {
-    ValuePerLine,
-    Alfred,
-}
+pub use cli::run;
 
 #[derive(PartialEq, Eq, Debug, Clone, Copy, ValueEnum)]
 pub enum DurationUnit {
@@ -140,70 +138,6 @@ fn try_parse_fixed_offset(s: &str) -> Option<Offset> {
 fn parse_digits(s: &str) -> Option<i32> {
     let valid = (1..=2).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit());
     valid.then(|| s.parse().ok())?
-}
-
-/// Takes an optional input and prints conversions to different date-time formats.
-/// If an input string is not given, then `now` is used.
-/// If the input format cannot be handled, a string suitable for display to the user
-/// is given as the error result.
-///
-/// # Errors
-///
-/// Will return an error string if `input` cannot be parsed to a date.
-pub fn run(
-    input: Option<&str>,
-    output_mode: &OutputMode,
-    extra_duration_unit: Option<DurationUnit>,
-    epoch_unit: Option<EpochUnit>,
-    input_timezone: Option<&TimeZoneSpec>,
-    output_timezone: Option<&TimeZoneSpec>,
-    outputs: Option<&[OutputFormat]>,
-) -> Result<(), &'static str> {
-    let outputs = outputs.unwrap_or(DEFAULT_OUTPUTS);
-    let now = Timestamp::now();
-    let parsed_input = parsing::parse_input(input, now, epoch_unit, input_timezone)?;
-    let conversion_results = converting::convert(
-        parsed_input,
-        now,
-        outputs,
-        output_timezone,
-        extra_duration_unit,
-    );
-
-    // The date an all-digit input was read as, if it could also have been an epoch value.
-    let compact_date = match epoch_unit {
-        Some(_) => None,
-        None => input.and_then(|i| parsing::CompactDate::parse(i.trim())),
-    };
-
-    match output_mode {
-        OutputMode::ValuePerLine => {
-            // On stderr, so that scripts reading the results aren't affected.
-            if let Some(date) = compact_date {
-                let unit = unit_name(date.epoch_unit());
-                eprintln!("note: read as the date {date}; for epoch {unit}, use -u {unit}");
-            }
-            output_value_per_line(&conversion_results);
-        }
-        OutputMode::Alfred => println!(
-            "{}",
-            crate::alfred::output_json(&conversion_results, compact_date)
-        ),
-    }
-
-    Ok(())
-}
-
-/// The name an epoch unit has on the command line.
-pub(crate) fn unit_name(unit: EpochUnit) -> String {
-    unit.to_possible_value()
-        .map_or_else(String::new, |value| value.get_name().to_string())
-}
-
-fn output_value_per_line(conversion_results: &[ConversionResult]) {
-    for conversion_result in conversion_results {
-        println!("{}", conversion_result.converted_text);
-    }
 }
 
 #[cfg(test)]

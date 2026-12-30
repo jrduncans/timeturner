@@ -34,6 +34,19 @@
 				<false/>
 			</dict>
 		</array>
+		<key>6B0C1E52-7D0B-4B7E-9C55-2F3C5C1C7A11</key>
+		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>158B10E9-8D78-48B0-B107-3FB1740BA235</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+		</array>
 	</dict>
 	<key>createdby</key>
 	<string>Stephen Duncan Jr</string>
@@ -73,10 +86,11 @@
 				<key>runningsubtext</key>
 				<string>parsing</string>
 				<key>script</key>
-				<string>xattr -d com.apple.quarantine ./timeturner 2>/dev/null; ./timeturner --alfred "{query}"
+				<string># $options is split into words on purpose
+xattr -d com.apple.quarantine ./timeturner 2&gt;/dev/null; ./timeturner --alfred $options -- "$1"
 </string>
 				<key>scriptargtype</key>
-				<integer>0</integer>
+				<integer>1</integer>
 				<key>scriptfile</key>
 				<string></string>
 				<key>subtext</key>
@@ -142,10 +156,11 @@
 				<key>runningsubtext</key>
 				<string>parsing</string>
 				<key>script</key>
-				<string>xattr -d com.apple.quarantine ./timeturner 2>/dev/null; ./timeturner --alfred "{query}"
+				<string># $options is split into words on purpose
+xattr -d com.apple.quarantine ./timeturner 2&gt;/dev/null; ./timeturner --alfred $options -- "$1"
 </string>
 				<key>scriptargtype</key>
-				<integer>0</integer>
+				<integer>1</integer>
 				<key>scriptfile</key>
 				<string></string>
 				<key>subtext</key>
@@ -161,6 +176,57 @@
 			<string>alfred.workflow.input.scriptfilter</string>
 			<key>uid</key>
 			<string>E8E5C9CC-CE51-4759-A512-43DFCA7C76E3</string>
+			<key>version</key>
+			<integer>3</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>alfredfiltersresults</key>
+				<false/>
+				<key>alfredfiltersresultsmatchmode</key>
+				<integer>0</integer>
+				<key>argumenttreatemptyqueryasnil</key>
+				<true/>
+				<key>argumenttrimmode</key>
+				<integer>0</integer>
+				<key>argumenttype</key>
+				<integer>1</integer>
+				<key>escaping</key>
+				<integer>102</integer>
+				<key>keyword</key>
+				<string>{var:alt_keyword}</string>
+				<key>queuedelaycustom</key>
+				<integer>3</integer>
+				<key>queuedelayimmediatelyinitially</key>
+				<true/>
+				<key>queuedelaymode</key>
+				<integer>0</integer>
+				<key>queuemode</key>
+				<integer>1</integer>
+				<key>runningsubtext</key>
+				<string>parsing</string>
+				<key>script</key>
+				<string># $alt_options is split into words on purpose
+xattr -d com.apple.quarantine ./timeturner 2&gt;/dev/null; ./timeturner --alfred $alt_options -- "$1"
+</string>
+				<key>scriptargtype</key>
+				<integer>1</integer>
+				<key>scriptfile</key>
+				<string></string>
+				<key>subtext</key>
+				<string>date (alternate options)</string>
+				<key>title</key>
+				<string></string>
+				<key>type</key>
+				<integer>0</integer>
+				<key>withspace</key>
+				<true/>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.input.scriptfilter</string>
+			<key>uid</key>
+			<string>6B0C1E52-7D0B-4B7E-9C55-2F3C5C1C7A11</string>
 			<key>version</key>
 			<integer>3</integer>
 		</dict>
@@ -190,9 +256,80 @@
 			<key>ypos</key>
 			<integer>265</integer>
 		</dict>
+		<key>6B0C1E52-7D0B-4B7E-9C55-2F3C5C1C7A11</key>
+		<dict>
+			<key>xpos</key>
+			<real>115.0</real>
+			<key>ypos</key>
+			<real>390.0</real>
+		</dict>
 	</dict>
 	<key>userconfigurationconfig</key>
-	<array/>
+	<array>
+		<dict>
+			<key>type</key>
+			<string>textfield</string>
+			<key>variable</key>
+			<string>options</string>
+			<key>label</key>
+			<string>Default options</string>
+			<key>description</key>
+			<string>Command line options for every lookup, such as -u millis. Options you type win over these.</string>
+			<key>config</key>
+			<dict>
+				<key>default</key>
+				<string></string>
+				<key>placeholder</key>
+				<string>-t Asia/Tokyo -d days</string>
+				<key>required</key>
+				<false/>
+				<key>trim</key>
+				<true/>
+			</dict>
+		</dict>
+		<dict>
+			<key>type</key>
+			<string>textfield</string>
+			<key>variable</key>
+			<string>alt_keyword</string>
+			<key>label</key>
+			<string>Alternate keyword</string>
+			<key>description</key>
+			<string>A second keyword with its own options.</string>
+			<key>config</key>
+			<dict>
+				<key>default</key>
+				<string>ttm</string>
+				<key>placeholder</key>
+				<string>ttm</string>
+				<key>required</key>
+				<true/>
+				<key>trim</key>
+				<true/>
+			</dict>
+		</dict>
+		<dict>
+			<key>type</key>
+			<string>textfield</string>
+			<key>variable</key>
+			<string>alt_options</string>
+			<key>label</key>
+			<string>Alternate options</string>
+			<key>description</key>
+			<string>Options for the alternate keyword.</string>
+			<key>config</key>
+			<dict>
+				<key>default</key>
+				<string>-u millis</string>
+				<key>placeholder</key>
+				<string>-u millis</string>
+				<key>required</key>
+				<false/>
+				<key>trim</key>
+				<true/>
+			</dict>
+		</dict>
+	</array>
 	<key>variablesdontexport</key>
 	<array/>
 	<key>version</key>

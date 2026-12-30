@@ -73,7 +73,7 @@ note: read as the date 2019-11-30 21:23:40; for epoch millis, use -u millis
 
 The standard compact form with a `T`, such as `20191130T212340Z`, is always read as a date, without a note.
 
-The note goes to stderr, so it doesn't affect scripts that read the output. In Alfred, the epoch reading is shown as an extra result instead.
+The note goes to stderr, so it doesn't affect scripts that read the output. In Alfred, choose the extra last result to switch to the epoch reading.
 
 Use `--epoch-unit` / `-u` to always read numbers as an epoch, in `seconds`, `millis`, `micros` or `nanos`, or with `auto`, in a unit chosen by size. Other inputs aren't affected, so it's safe to use in a shell alias:
 

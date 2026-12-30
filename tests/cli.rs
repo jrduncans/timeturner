@@ -33,7 +33,7 @@ fn epoch_unit_turns_off_the_note() {
 #[test]
 fn alfred_shows_the_epoch_reading_only_when_ambiguous() {
     let (stdout, stderr) = timeturner(&["--alfred", "20201230"]);
-    assert!(stdout.contains("If read as epoch seconds"));
+    assert!(stdout.contains("Read as epoch seconds instead"));
     assert_eq!(stderr, "");
 
     for args in [
@@ -41,6 +41,6 @@ fn alfred_shows_the_epoch_reading_only_when_ambiguous() {
         &["--alfred", "1575149020890"],
         &["--alfred", "20201230T153000Z"],
     ] {
-        assert!(!timeturner(args).0.contains("If read as"), "{args:?}");
+        assert!(!timeturner(args).0.contains("Read as epoch"), "{args:?}");
     }
 }
