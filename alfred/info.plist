@@ -8,33 +8,7 @@
 	<string>Tools</string>
 	<key>connections</key>
 	<dict>
-		<key>104E29E8-E29A-41C2-A49B-A7C873FD1C4E</key>
-		<array>
-			<dict>
-				<key>destinationuid</key>
-				<string>158B10E9-8D78-48B0-B107-3FB1740BA235</string>
-				<key>modifiers</key>
-				<integer>0</integer>
-				<key>modifiersubtext</key>
-				<string></string>
-				<key>vitoclose</key>
-				<false/>
-			</dict>
-		</array>
 		<key>E8E5C9CC-CE51-4759-A512-43DFCA7C76E3</key>
-		<array>
-			<dict>
-				<key>destinationuid</key>
-				<string>158B10E9-8D78-48B0-B107-3FB1740BA235</string>
-				<key>modifiers</key>
-				<integer>0</integer>
-				<key>modifiersubtext</key>
-				<string></string>
-				<key>vitoclose</key>
-				<false/>
-			</dict>
-		</array>
-		<key>6B0C1E52-7D0B-4B7E-9C55-2F3C5C1C7A11</key>
 		<array>
 			<dict>
 				<key>destinationuid</key>
@@ -58,57 +32,6 @@
 	<string>timeturner</string>
 	<key>objects</key>
 	<array>
-		<dict>
-			<key>config</key>
-			<dict>
-				<key>alfredfiltersresults</key>
-				<false/>
-				<key>alfredfiltersresultsmatchmode</key>
-				<integer>0</integer>
-				<key>argumenttreatemptyqueryasnil</key>
-				<true/>
-				<key>argumenttrimmode</key>
-				<integer>0</integer>
-				<key>argumenttype</key>
-				<integer>1</integer>
-				<key>escaping</key>
-				<integer>102</integer>
-				<key>keyword</key>
-				<string>timeturner</string>
-				<key>queuedelaycustom</key>
-				<integer>3</integer>
-				<key>queuedelayimmediatelyinitially</key>
-				<true/>
-				<key>queuedelaymode</key>
-				<integer>0</integer>
-				<key>queuemode</key>
-				<integer>1</integer>
-				<key>runningsubtext</key>
-				<string>parsing</string>
-				<key>script</key>
-				<string># $options is split into words on purpose
-xattr -d com.apple.quarantine ./timeturner 2&gt;/dev/null; ./timeturner --alfred $options -- "$1"
-</string>
-				<key>scriptargtype</key>
-				<integer>1</integer>
-				<key>scriptfile</key>
-				<string></string>
-				<key>subtext</key>
-				<string>date</string>
-				<key>title</key>
-				<string></string>
-				<key>type</key>
-				<integer>0</integer>
-				<key>withspace</key>
-				<true/>
-			</dict>
-			<key>type</key>
-			<string>alfred.workflow.input.scriptfilter</string>
-			<key>uid</key>
-			<string>104E29E8-E29A-41C2-A49B-A7C873FD1C4E</string>
-			<key>version</key>
-			<integer>3</integer>
-		</dict>
 		<dict>
 			<key>config</key>
 			<dict>
@@ -144,7 +67,7 @@ xattr -d com.apple.quarantine ./timeturner 2&gt;/dev/null; ./timeturner --alfred
 				<key>escaping</key>
 				<integer>102</integer>
 				<key>keyword</key>
-				<string>tt</string>
+				<string>{var:keywords}</string>
 				<key>queuedelaycustom</key>
 				<integer>3</integer>
 				<key>queuedelayimmediatelyinitially</key>
@@ -156,8 +79,13 @@ xattr -d com.apple.quarantine ./timeturner 2&gt;/dev/null; ./timeturner --alfred
 				<key>runningsubtext</key>
 				<string>parsing</string>
 				<key>script</key>
-				<string># $options is split into words on purpose
-xattr -d com.apple.quarantine ./timeturner 2&gt;/dev/null; ./timeturner --alfred $options -- "$1"
+				<string>xattr -d com.apple.quarantine ./timeturner 2&gt;/dev/null
+# The options from this keyword's line in the aliases setting, such as "ttm = -u millis"
+options=$(awk -v keyword="$alfred_workflow_keyword" -F ' *= *' '
+  { name = $1; gsub(/[ \t]/, "", name) }
+  name == keyword { sub(/^[^=]*=/, ""); print }' &lt;&lt;&lt;"$aliases")
+# $options is split into words on purpose
+./timeturner --alfred $options -- "$1"
 </string>
 				<key>scriptargtype</key>
 				<integer>1</integer>
@@ -179,69 +107,11 @@ xattr -d com.apple.quarantine ./timeturner 2&gt;/dev/null; ./timeturner --alfred
 			<key>version</key>
 			<integer>3</integer>
 		</dict>
-		<dict>
-			<key>config</key>
-			<dict>
-				<key>alfredfiltersresults</key>
-				<false/>
-				<key>alfredfiltersresultsmatchmode</key>
-				<integer>0</integer>
-				<key>argumenttreatemptyqueryasnil</key>
-				<true/>
-				<key>argumenttrimmode</key>
-				<integer>0</integer>
-				<key>argumenttype</key>
-				<integer>1</integer>
-				<key>escaping</key>
-				<integer>102</integer>
-				<key>keyword</key>
-				<string>{var:alt_keyword}</string>
-				<key>queuedelaycustom</key>
-				<integer>3</integer>
-				<key>queuedelayimmediatelyinitially</key>
-				<true/>
-				<key>queuedelaymode</key>
-				<integer>0</integer>
-				<key>queuemode</key>
-				<integer>1</integer>
-				<key>runningsubtext</key>
-				<string>parsing</string>
-				<key>script</key>
-				<string># $alt_options is split into words on purpose
-xattr -d com.apple.quarantine ./timeturner 2&gt;/dev/null; ./timeturner --alfred $alt_options -- "$1"
-</string>
-				<key>scriptargtype</key>
-				<integer>1</integer>
-				<key>scriptfile</key>
-				<string></string>
-				<key>subtext</key>
-				<string>date (alternate options)</string>
-				<key>title</key>
-				<string></string>
-				<key>type</key>
-				<integer>0</integer>
-				<key>withspace</key>
-				<true/>
-			</dict>
-			<key>type</key>
-			<string>alfred.workflow.input.scriptfilter</string>
-			<key>uid</key>
-			<string>6B0C1E52-7D0B-4B7E-9C55-2F3C5C1C7A11</string>
-			<key>version</key>
-			<integer>3</integer>
-		</dict>
 	</array>
 	<key>readme</key>
 	<string>Convert date time formats such as epoch millis or RFC3339</string>
 	<key>uidata</key>
 	<dict>
-		<key>104E29E8-E29A-41C2-A49B-A7C873FD1C4E</key>
-		<dict>
-			<key>xpos</key>
-			<integer>115</integer>
-			<key>ypos</key>
-			<integer>140</integer>
-		</dict>
 		<key>158B10E9-8D78-48B0-B107-3FB1740BA235</key>
 		<dict>
 			<key>xpos</key>
@@ -256,13 +126,6 @@ xattr -d com.apple.quarantine ./timeturner 2&gt;/dev/null; ./timeturner --alfred
 			<key>ypos</key>
 			<integer>265</integer>
 		</dict>
-		<key>6B0C1E52-7D0B-4B7E-9C55-2F3C5C1C7A11</key>
-		<dict>
-			<key>xpos</key>
-			<real>115.0</real>
-			<key>ypos</key>
-			<real>390.0</real>
-		</dict>
 	</dict>
 	<key>userconfigurationconfig</key>
 	<array>
@@ -270,63 +133,43 @@ xattr -d com.apple.quarantine ./timeturner 2&gt;/dev/null; ./timeturner --alfred
 			<key>type</key>
 			<string>textfield</string>
 			<key>variable</key>
-			<string>options</string>
+			<string>keywords</string>
 			<key>label</key>
-			<string>Default options</string>
+			<string>Keywords</string>
 			<key>description</key>
-			<string>Command line options for every lookup, such as -u millis. Options you type win over these.</string>
+			<string>Separate keywords with ||. Add one for each alias below.</string>
+			<key>config</key>
+			<dict>
+				<key>default</key>
+				<string>timeturner||tt</string>
+				<key>placeholder</key>
+				<string>timeturner||tt</string>
+				<key>required</key>
+				<true/>
+				<key>trim</key>
+				<true/>
+			</dict>
+		</dict>
+		<dict>
+			<key>type</key>
+			<string>textarea</string>
+			<key>variable</key>
+			<string>aliases</string>
+			<key>label</key>
+			<string>Aliases</string>
+			<key>description</key>
+			<string>Options for a keyword, one per line, such as: ttm = -u millis
+Options you type win over these.</string>
 			<key>config</key>
 			<dict>
 				<key>default</key>
 				<string></string>
-				<key>placeholder</key>
-				<string>-t Asia/Tokyo -d days</string>
 				<key>required</key>
 				<false/>
 				<key>trim</key>
 				<true/>
-			</dict>
-		</dict>
-		<dict>
-			<key>type</key>
-			<string>textfield</string>
-			<key>variable</key>
-			<string>alt_keyword</string>
-			<key>label</key>
-			<string>Alternate keyword</string>
-			<key>description</key>
-			<string>A second keyword with its own options.</string>
-			<key>config</key>
-			<dict>
-				<key>default</key>
-				<string>ttm</string>
-				<key>placeholder</key>
-				<string>ttm</string>
-				<key>required</key>
-				<true/>
-				<key>trim</key>
-				<true/>
-			</dict>
-		</dict>
-		<dict>
-			<key>type</key>
-			<string>textfield</string>
-			<key>variable</key>
-			<string>alt_options</string>
-			<key>label</key>
-			<string>Alternate options</string>
-			<key>description</key>
-			<string>Options for the alternate keyword.</string>
-			<key>config</key>
-			<dict>
-				<key>default</key>
-				<string>-u millis</string>
-				<key>placeholder</key>
-				<string>-u millis</string>
-				<key>required</key>
-				<false/>
-				<key>trim</key>
-				<true/>
+				<key>verticalsize</key>
+				<integer>4</integer>
 			</dict>
 		</dict>
 	</array>

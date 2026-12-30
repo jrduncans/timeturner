@@ -1,7 +1,7 @@
 """Build two installable prototype workflows in target/prototype.
 
-- timeturner-prototype: the real workflow, with its own bundle ID and with keywords (ttp, and
-  ttpm for the alternate) that don't clash with an installed copy.
+- timeturner-prototype: the real workflow, with its own bundle ID, and keywords that don't clash
+  with an installed copy: ttp, and ttpm as an alias for "-u millis".
 - my-timeturner: an example of a workflow a user would own, whose keyword (ttpx) calls the
   timeturner CLI with their options. It uses this checkout's binary.
 
@@ -29,21 +29,16 @@ def package(name, plist, *files):
 
 proto = copy.deepcopy(source)
 proto |= {"bundleid": "timeturner-prototype", "name": "Timeturner Prototype", "version": "3.0.0"}
-keywords = {"timeturner": "timeturnerprototype", "tt": "ttp"}
-for obj in proto["objects"]:
-    keyword = obj["config"].get("keyword")
-    if keyword in keywords:
-        obj["config"]["keyword"] = keywords[keyword]
+defaults = {"keywords": "ttp||ttpm", "aliases": "ttpm = -u millis"}
 for field in proto["userconfigurationconfig"]:
-    if field["variable"] == "alt_keyword":
-        field["config"]["default"] = "ttpm"
+    field["config"]["default"] = defaults[field["variable"]]
 package("timeturner-prototype", proto, binary, root / "alfred/icon.png")
 
 mine = copy.deepcopy(source)
 mine |= {"bundleid": "my-timeturner", "name": "My Timeturner", "version": "1.0.0"}
 mine["readme"] = "Example of a personal keyword that calls the timeturner CLI"
 mine["userconfigurationconfig"] = []
-script = next(o for o in mine["objects"] if o["config"].get("keyword") == "tt")
+script = next(o for o in mine["objects"] if "keyword" in o["config"])
 script["config"]["keyword"] = "ttpx"
 script["config"]["script"] = f'"{binary}" --alfred -u millis -- "$1"\n'
 keep = {script["uid"], *(c["destinationuid"] for c in mine["connections"][script["uid"]])}
