@@ -144,19 +144,6 @@ impl CompactDate {
         }
     }
 
-    /// The timestamp the same digits would have as an epoch value.
-    pub fn as_epoch(self) -> Option<Timestamp> {
-        let digits = match self.time {
-            None => self.date.strftime("%Y%m%d").to_string(),
-            Some(time) => self
-                .date
-                .to_datetime(time)
-                .strftime("%Y%m%d%H%M%S")
-                .to_string(),
-        };
-        epoch_value_to_timestamp(digits.parse().ok()?, self.epoch_unit())
-    }
-
     // As for other dates, a missing time of day comes from `now`.
     fn to_timestamp(self, now: Timestamp, tz: Option<&TimeZoneSpec>) -> Option<Timestamp> {
         let time = self.time.unwrap_or_else(|| {

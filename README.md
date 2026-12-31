@@ -73,9 +73,9 @@ note: read as the date 2019-11-30 21:23:40; for epoch millis, use -u millis
 
 The standard compact form with a `T`, such as `20191130T212340Z`, is always read as a date, without a note.
 
-The note goes to stderr, so it doesn't affect scripts that read the output. In Alfred, the epoch reading is shown as an extra result instead.
+The note goes to stderr, so it doesn't affect scripts that read the output. In Alfred, choose the extra last result to switch to the epoch reading.
 
-Use `--epoch-unit` / `-u` to always read numbers as an epoch, in `seconds`, `millis`, `micros` or `nanos`, or with `auto`, in a unit chosen by size. Other inputs aren't affected, so it's safe to use in a shell alias:
+Use `--epoch-unit` / `-u` to always read numbers as an epoch, in `seconds`, `millis`, `micros` or `nanos`, or with `auto`, in a unit chosen by size. Other inputs aren't affected, so it's safe to use in a shell alias. An option given again after the alias wins over the alias's:
 
 `alias ttm='timeturner -u millis'`
 
@@ -138,4 +138,33 @@ Default: `utc,zoned,millis,duration`
 
 ## Alfred Usage
 
-![Alfred Timeturner Screenshot](AlfredTimeturnerScreenshot.png "Alfred Timeturner Screenshot")
+![Converting epoch milliseconds in Alfred](alfred/images/results.png)
+
+Type `timeturner`, then the date-time to convert, or nothing for the current time. Press Return on a result to paste it.
+
+### Options
+
+The command line's options work in Alfred too, before or after the date-time, which needs no quotes:
+
+`timeturner 2019-11-30 16:23:40 --input-timezone America/New_York -d days`
+
+Type `-` to list the options. Choosing one fills it in, then lists its values. For a timezone, type part of a city's name, such as `york`.
+
+![Listing the options in Alfred](alfred/images/options.png)
+
+### Keywords and aliases
+
+A keyword can have its own options, like a shell alias. The workflow comes with one, `ttm`, which always reads numbers as epoch milliseconds, like the shell's `alias ttm='timeturner -u millis'`. To change it or add others, choose **Configure Workflow…** in Alfred's preferences. Each keyword goes in **Keywords**, and its options go on a line in **Aliases**:
+
+```text
+Keywords   timeturner||ttm||tt
+
+Aliases    ttm = -u millis
+           tt = -d days
+```
+
+A keyword with no line in **Aliases**, such as `timeturner` here, has no extra options. Options you type win over an alias's.
+
+Before version 3, `tt` was a keyword by default. To keep using it, add it to **Keywords**.
+
+If you go back and edit only the keyword, Alfred keeps showing the old results until you also change the text after it.

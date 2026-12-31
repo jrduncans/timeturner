@@ -8,19 +8,6 @@
 	<string>Tools</string>
 	<key>connections</key>
 	<dict>
-		<key>104E29E8-E29A-41C2-A49B-A7C873FD1C4E</key>
-		<array>
-			<dict>
-				<key>destinationuid</key>
-				<string>158B10E9-8D78-48B0-B107-3FB1740BA235</string>
-				<key>modifiers</key>
-				<integer>0</integer>
-				<key>modifiersubtext</key>
-				<string></string>
-				<key>vitoclose</key>
-				<false/>
-			</dict>
-		</array>
 		<key>E8E5C9CC-CE51-4759-A512-43DFCA7C76E3</key>
 		<array>
 			<dict>
@@ -38,63 +25,13 @@
 	<key>createdby</key>
 	<string>Stephen Duncan Jr</string>
 	<key>description</key>
-	<string>manipulate date-time strings</string>
+	<string>Convert epoch values and date-times between formats and timezones</string>
 	<key>disabled</key>
 	<false/>
 	<key>name</key>
-	<string>timeturner</string>
+	<string>Timeturner</string>
 	<key>objects</key>
 	<array>
-		<dict>
-			<key>config</key>
-			<dict>
-				<key>alfredfiltersresults</key>
-				<false/>
-				<key>alfredfiltersresultsmatchmode</key>
-				<integer>0</integer>
-				<key>argumenttreatemptyqueryasnil</key>
-				<true/>
-				<key>argumenttrimmode</key>
-				<integer>0</integer>
-				<key>argumenttype</key>
-				<integer>1</integer>
-				<key>escaping</key>
-				<integer>102</integer>
-				<key>keyword</key>
-				<string>timeturner</string>
-				<key>queuedelaycustom</key>
-				<integer>3</integer>
-				<key>queuedelayimmediatelyinitially</key>
-				<true/>
-				<key>queuedelaymode</key>
-				<integer>0</integer>
-				<key>queuemode</key>
-				<integer>1</integer>
-				<key>runningsubtext</key>
-				<string>parsing</string>
-				<key>script</key>
-				<string>xattr -d com.apple.quarantine ./timeturner 2>/dev/null; ./timeturner --alfred "{query}"
-</string>
-				<key>scriptargtype</key>
-				<integer>0</integer>
-				<key>scriptfile</key>
-				<string></string>
-				<key>subtext</key>
-				<string>date</string>
-				<key>title</key>
-				<string></string>
-				<key>type</key>
-				<integer>0</integer>
-				<key>withspace</key>
-				<true/>
-			</dict>
-			<key>type</key>
-			<string>alfred.workflow.input.scriptfilter</string>
-			<key>uid</key>
-			<string>104E29E8-E29A-41C2-A49B-A7C873FD1C4E</string>
-			<key>version</key>
-			<integer>3</integer>
-		</dict>
 		<dict>
 			<key>config</key>
 			<dict>
@@ -130,7 +67,7 @@
 				<key>escaping</key>
 				<integer>102</integer>
 				<key>keyword</key>
-				<string>tt</string>
+				<string>{var:keywords}</string>
 				<key>queuedelaycustom</key>
 				<integer>3</integer>
 				<key>queuedelayimmediatelyinitially</key>
@@ -140,18 +77,19 @@
 				<key>queuemode</key>
 				<integer>1</integer>
 				<key>runningsubtext</key>
-				<string>parsing</string>
+				<string>Converting…</string>
 				<key>script</key>
-				<string>xattr -d com.apple.quarantine ./timeturner 2>/dev/null; ./timeturner --alfred "{query}"
+				<string># Also reads the aliases setting and the typed keyword, from the environment
+./timeturner --alfred -- "$1"
 </string>
 				<key>scriptargtype</key>
-				<integer>0</integer>
+				<integer>1</integer>
 				<key>scriptfile</key>
 				<string></string>
 				<key>subtext</key>
-				<string>date</string>
+				<string>Epoch value or date-time, or empty for now</string>
 				<key>title</key>
-				<string></string>
+				<string>Convert a date-time</string>
 				<key>type</key>
 				<integer>0</integer>
 				<key>withspace</key>
@@ -166,16 +104,23 @@
 		</dict>
 	</array>
 	<key>readme</key>
-	<string>Convert date time formats such as epoch millis or RFC3339</string>
+	<string>## Usage
+
+Convert an epoch value or date-time to other formats via the `timeturner` keyword. Leave it empty for the current time.
+
+![Converting epoch milliseconds](images/results.png)
+
+* &lt;kbd&gt;↩&lt;/kbd&gt; Paste the result.
+* &lt;kbd&gt;⌘&lt;/kbd&gt;&lt;kbd&gt;C&lt;/kbd&gt; Copy the result.
+
+Type `-` after the date-time to see the options, such as its timezone or the unit of an epoch value.
+
+![Listing the options](images/options.png)
+
+Alternatively, use the `ttm` keyword to always read numbers as epoch milliseconds. It is an example of a keyword with its own options: change it, or add more, in the Workflow’s Configuration.
+</string>
 	<key>uidata</key>
 	<dict>
-		<key>104E29E8-E29A-41C2-A49B-A7C873FD1C4E</key>
-		<dict>
-			<key>xpos</key>
-			<integer>115</integer>
-			<key>ypos</key>
-			<integer>140</integer>
-		</dict>
 		<key>158B10E9-8D78-48B0-B107-3FB1740BA235</key>
 		<dict>
 			<key>xpos</key>
@@ -192,7 +137,51 @@
 		</dict>
 	</dict>
 	<key>userconfigurationconfig</key>
-	<array/>
+	<array>
+		<dict>
+			<key>type</key>
+			<string>textfield</string>
+			<key>variable</key>
+			<string>keywords</string>
+			<key>label</key>
+			<string>Keywords</string>
+			<key>description</key>
+			<string>Separate keywords with ||. Each can have its own options, set below.</string>
+			<key>config</key>
+			<dict>
+				<key>default</key>
+				<string>timeturner||ttm</string>
+				<key>placeholder</key>
+				<string>timeturner||ttm</string>
+				<key>required</key>
+				<true/>
+				<key>trim</key>
+				<true/>
+			</dict>
+		</dict>
+		<dict>
+			<key>type</key>
+			<string>textarea</string>
+			<key>variable</key>
+			<string>aliases</string>
+			<key>label</key>
+			<string>Aliases</string>
+			<key>description</key>
+			<string>Options for a keyword, one per line, such as: ttm = -u millis
+Options you type win over these.</string>
+			<key>config</key>
+			<dict>
+				<key>default</key>
+				<string>ttm = -u millis</string>
+				<key>required</key>
+				<false/>
+				<key>trim</key>
+				<true/>
+				<key>verticalsize</key>
+				<integer>4</integer>
+			</dict>
+		</dict>
+	</array>
 	<key>variablesdontexport</key>
 	<array/>
 	<key>version</key>
