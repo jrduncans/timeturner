@@ -16,7 +16,7 @@ local linters = new Mapping<String, Step> {
   ["check_added_large_files"] = Builtins.check_added_large_files
 
   // Secrets and spelling
-  ["gitleaks"] = Builtins.gitleaks
+  ["betterleaks"] = (Builtins.betterleaks) { config = ".betterleaks.toml" }
   ["typos"] = Builtins.typos
 
   // Rust. Clippy's lint levels live in Cargo.toml's [lints] table, so plain
@@ -60,7 +60,10 @@ hooks {
     steps {
       // Secrets in any pushed commit, including one a later commit removes. hk
       // fails a push of several refs at once: push one at a time.
-      ["gitleaks"] = (Builtins.gitleaks) { scan = "commits" }
+      ["betterleaks"] = (Builtins.betterleaks) {
+        scan = "commits"
+        config = ".betterleaks.toml"
+      }
       // The full test suite, with the TZ the tests need (see mise.toml).
       ["test"] = new Step {
         check = new CommandSpec { command = "mise run test"; effect = "write" }

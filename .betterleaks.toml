@@ -1,0 +1,13 @@
+# Settings for Betterleaks (run by hk; see hk.pkl, which names this file because
+# Betterleaks doesn't load it on its own).
+
+# Alfred identifies each workflow object by a UUID in a <key> element, which
+# looks like an API key. Ignore only bare UUIDs, and only in this file.
+filter = '''
+attributes["path"] == "alfred/info.plist"
+  && finding["rule_id"] == "generic-api-key"
+  && finding["secret"] matches "^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$"
+'''
+
+[extend]
+useDefault = true

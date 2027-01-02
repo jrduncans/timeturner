@@ -21,7 +21,7 @@ concurrency:
 
 permissions: {}
 
-# Checks the tools mise.toml pins (gitleaks, go, node, ...) against OSV.dev
+# Checks the tools mise.toml pins (rust, betterleaks, hk, ...) against OSV.dev
 # advisories. Dependabot alerts don't read mise.toml, so nothing else covers
 # them. Findings go to code scanning as alerts on the mise.toml line, where an
 # advisory with no fixed release can be dismissed. It is not a required check:
