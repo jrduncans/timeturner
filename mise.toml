@@ -11,15 +11,15 @@ lockfile_platforms = ["linux-x64", "macos-arm64"]
 # Release, CI and local builds all take Rust from here. Pinned to an exact
 # version: with "stable", mise.lock records only the word "stable" and pins
 # nothing. Renovate bumps it and mise.lock; by hand, use `mise lock rust@<version>`.
-rust = { version = "1.100.1", components = "rustfmt,clippy", mr_boxington = true }
-mr-boxington = "2.5.1"
+rust = { version = "1.101.0", components = "rustfmt,clippy", mr_boxington = true }
+mr-boxington = "2.7.1"
 # hk and the linters its steps run.
-hk = "2.18.0"
+hk = "2.19.0"
 pkl = "0.33.2"
-arbitre = "3.1.0"
+arbitre = "3.2.0"
 gitleaks = "8.30.1"
 typos = "1.53.0"
-rumdl = "0.4.3"
+rumdl = "0.4.5"
 shellcheck = "0.12.0"
 
 [tasks.test]
