@@ -219,9 +219,10 @@ pub fn parse_input(
     epoch_unit: Option<EpochUnit>,
     input_timezone: Option<&TimeZoneSpec>,
 ) -> Result<Timestamp, &'static str> {
-    input.map(str::trim).filter(|i| !i.is_empty()).map_or_else(
-        || Ok(now),
-        |i| {
+    input
+        .map(str::trim)
+        .filter(|i| !i.is_empty())
+        .map_or(Ok(now), |i| {
             if is_integer(i) {
                 if epoch_unit.is_none()
                     && let Some(compact) = CompactDate::parse(i)
@@ -252,8 +253,7 @@ pub fn parse_input(
                     crate::fallback::parse(i, &tz, now)
                 })
                 .ok_or("Input format not recognized")
-        },
-    )
+        })
 }
 
 #[cfg(test)]
